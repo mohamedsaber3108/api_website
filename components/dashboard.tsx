@@ -7,7 +7,7 @@ import SpendLimits from './spend-limits';
 import ConfirmDialog from './confirm-dialog';
 import { onTabListKeyDown } from '../lib/tabs';
 import DataTable from './data-table';
-import { fmtNum } from '../lib/format';
+import { fmtNum, fmtAmount } from '../lib/format';
 
 type Lang = 'ar' | 'en';
 type Tab = 'overview' | 'keys' | 'usage' | 'billing' | 'support' | 'settings';
@@ -162,7 +162,7 @@ function BillingTab({ ar, fmt }: { ar: boolean; fmt: (t: number) => string }) {
   // Only currencies that have a price point. The chosen currency falls back to the first one offered.
   const currencies = Array.from(new Set((b?.packages ?? []).flatMap(p => p.prices.map(x => x.currency))));
   const cur = currencies.includes(currency) ? currency : (currencies[0] ?? 'USD');
-  const money = (minor: number, c: string) => `${(minor / 100).toFixed(2)} ${c}`;
+  const money = (minor: number, c: string) => fmtAmount(minor, c, ar ? 'ar' : 'en');
   const picked = b?.packages.find(p => p.id === pick)?.prices.find(x => x.currency === cur) ?? null;
   useEffect(() => { api<Billing>('/api/billing').then(setB).catch(e => setError(errorMessage(e))); }, []);
   async function buy(packageId: string) {
