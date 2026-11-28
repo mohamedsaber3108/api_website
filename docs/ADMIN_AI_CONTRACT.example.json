@@ -1,0 +1,126 @@
+{
+  "$comment": "Examples only. Each 'validatesAgainst' names a $defs entry in ADMIN_AI_CONTRACT.json. No real data, no secrets.",
+  "toolListEntry": {
+    "validatesAgainst": "#/$defs/tool",
+    "value": {
+      "name": "list_users",
+      "description": "List users with allow-listed columns only.",
+      "kind": "read",
+      "required_permission": "users:read",
+      "needs_step_up": false,
+      "needs_confirm": false,
+      "max_rows": 50,
+      "phase": "ADM-AI-01",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {"role": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 50}}
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {"rows": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "role": {"type": "string"}, "created_at": {"type": "string"}}}}}
+      }
+    }
+  },
+  "read": {
+    "request": {"message": "How many new users signed up this week?", "conversation_id": null, "locale": "en"},
+    "response": {
+      "ai_run_id": "run_001",
+      "reply": "42 new users this week.",
+      "tool_calls": [
+        {"call_id": "c1", "tool": "get_kpi_summary", "kind": "read", "args": {"metric": "signups", "period": "7d"}, "status": "ran", "result": {"value": 42}, "source": "analytics table, updated 2026-11-28T10:00:00Z", "proposal_id": null}
+      ],
+      "usage": {"input_tokens": 900, "output_tokens": 60, "cost_usd": 0.002, "daily_budget_used_pct": 3.1}
+    }
+  },
+  "write": {
+    "request": {"message": "Turn on the feature flag new_dashboard.", "conversation_id": "conv_1", "locale": "en"},
+    "response": {
+      "ai_run_id": "run_002",
+      "reply": "I made a proposal. Nothing changed yet. Please confirm.",
+      "tool_calls": [
+        {"call_id": "c1", "tool": "set_feature_flag", "kind": "write", "args": {"flag": "new_dashboard", "enabled": true}, "status": "proposed", "result": null, "proposal_id": "prop_001"}
+      ],
+      "proposals": [
+        {
+          "id": "prop_001", "admin_id": "adm_7", "role": "admin", "tool": "set_feature_flag", "kind": "write",
+          "args_json": {"flag": "new_dashboard", "enabled": true},
+          "args_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
+          "diff_preview": {"flag": "new_dashboard", "before": false, "after": true},
+          "status": "pending", "needs_step_up": false,
+          "created_at": "2026-11-28T10:00:00Z", "expires_at": "2026-11-28T10:10:00Z",
+          "confirmed_at": null, "result_json": null, "ai_run_id": "run_002"
+        }
+      ],
+      "usage": {"input_tokens": 1100, "output_tokens": 80, "cost_usd": 0.003, "daily_budget_used_pct": 3.2}
+    },
+    "confirmRequest": {"args_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000001"}
+  },
+  "money": {
+    "request": {"message": "Refund order 1234.", "conversation_id": "conv_1", "locale": "en"},
+    "response": {
+      "ai_run_id": "run_003",
+      "reply": "Refund proposal ready. You must confirm and re-enter your MFA code.",
+      "tool_calls": [
+        {"call_id": "c1", "tool": "issue_refund", "kind": "money", "args": {"order_id": "1234", "amount": 10.0, "currency": "USD", "reason": "duplicate charge"}, "status": "proposed", "result": null, "proposal_id": "prop_002"}
+      ],
+      "proposals": [
+        {
+          "id": "prop_002", "admin_id": "adm_9", "role": "finance", "tool": "issue_refund", "kind": "money",
+          "args_json": {"order_id": "1234", "amount": 10.0, "currency": "USD", "reason": "duplicate charge"},
+          "args_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+          "diff_preview": {"order_status": {"before": "paid", "after": "refunded"}, "amount": 10.0},
+          "status": "pending", "needs_step_up": true,
+          "created_at": "2026-11-28T10:00:00Z", "expires_at": "2026-11-28T10:10:00Z",
+          "confirmed_at": null, "result_json": null, "ai_run_id": "run_003"
+        }
+      ],
+      "usage": {"input_tokens": 1200, "output_tokens": 90, "cost_usd": 0.003, "daily_budget_used_pct": 3.3}
+    }
+  },
+  "destructive": {
+    "request": {"message": "Delete user usr_55.", "conversation_id": "conv_2", "locale": "en"},
+    "response": {
+      "ai_run_id": "run_004",
+      "reply": "Delete proposal ready. It needs your confirm and a fresh MFA step-up.",
+      "tool_calls": [
+        {"call_id": "c1", "tool": "delete_user", "kind": "destructive", "args": {"user_id": "usr_55", "reason": "user request"}, "status": "proposed", "result": null, "proposal_id": "prop_003"}
+      ],
+      "proposals": [
+        {
+          "id": "prop_003", "admin_id": "adm_1", "role": "super_admin", "tool": "delete_user", "kind": "destructive",
+          "args_json": {"user_id": "usr_55", "reason": "user request"},
+          "args_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000003",
+          "diff_preview": {"user_id": "usr_55", "action": "delete"},
+          "status": "pending", "needs_step_up": true,
+          "created_at": "2026-11-28T10:00:00Z", "expires_at": "2026-11-28T10:10:00Z",
+          "confirmed_at": null, "result_json": null, "ai_run_id": "run_004"
+        }
+      ],
+      "usage": {"input_tokens": 1000, "output_tokens": 70, "cost_usd": 0.002, "daily_budget_used_pct": 3.4}
+    }
+  },
+  "errorExample": {
+    "validatesAgainst": "#/$defs/errorResponse",
+    "value": {"error": "ai_disabled", "message": "Admin AI is off.", "request_id": "req_123", "reset_at": null}
+  },
+  "auditEntryExample": {
+    "validatesAgainst": "#/$defs/auditEntry",
+    "value": {
+      "id": "aud_1", "at": "2026-11-28T10:01:00Z", "actor_id": "adm_7", "actor_role": "admin",
+      "action": "flag.set", "resource": "feature_flag", "resource_id": "new_dashboard",
+      "before_hash": "sha256:aaaa", "after_hash": "sha256:bbbb", "diff": {"enabled": [false, true]},
+      "reason": "confirmed proposal prop_001", "request_id": "req_124", "ip_prefix": "203.0.113.0/24",
+      "source": "ai", "ai_run_id": "run_002"
+    }
+  },
+  "enginesResponseExample": {
+    "validatesAgainst": "#/$defs/enginesResponse",
+    "value": {
+      "generated_at": "2026-11-28T10:02:00Z",
+      "engines": [
+        {"name": "notifications", "description": "Email and in-app messages", "version": "1.0.0", "enabled": true, "health": {"last_ok_at": "2026-11-28T10:01:30Z", "last_error": null}, "subscribed_events": ["user.registered", "order.paid"]}
+      ]
+    }
+  }
+}
