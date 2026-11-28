@@ -68,7 +68,11 @@ describe('semantics in the source (UX-A5)', () => {
     expect(explorer).toContain('aria-pressed={savedOnly}');
     expect(explorer).toContain('role="tablist"');
     expect(read('components/discovery.tsx')).toContain('role="tab"');
-    for (const f of ['components/dashboard.tsx', 'components/admin.tsx']) {
+    // The admin console is now a <nav> with aria-current (AD-01), not a tablist.
+    const admin = read('components/admin.tsx');
+    expect(admin).toContain('<nav className="dash-nav"');
+    expect(admin).toContain("aria-current={tab === s.id ? 'page' : undefined}");
+    for (const f of ['components/dashboard.tsx']) {
       const src = read(f);
       expect(src, f).toContain('role="tablist"');
       expect(src, f).toContain('aria-selected=');

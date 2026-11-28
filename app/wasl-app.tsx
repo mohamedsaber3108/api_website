@@ -52,6 +52,8 @@ export default function WaslApp({ initialLang = "ar" }: { initialLang?: Lang }) 
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [currency, setCurrency] = useState<Currency>("USD");
   const [page, setPage] = useState<Page>("home");
+  // Full URL path, so admin tabs (/admin/users) follow the address bar. FX-01 may generalise this.
+  const [path, setPath] = useState("/");
   const [menu, setMenu] = useState(false);
   const [providerPreset, setProviderPreset] = useState<string | undefined>(undefined);
   const [catalog, setCatalog] = useState<CatalogModel[]>(snapshot.models as CatalogModel[]);
@@ -130,9 +132,10 @@ export default function WaslApp({ initialLang = "ar" }: { initialLang?: Lang }) 
     // The cookie (read by the server for first paint) wins; localStorage only fills in for visitors who have no cookie yet.
     if (savedLang === "en" && langFromCookieHeader(document.cookie) === null) setLang("en");
     if (savedCurrency && savedCurrency in FX) setCurrency(savedCurrency as Currency);
-    const route = location.pathname.slice(1) as Page;
+    const route = location.pathname.split("/")[1] as Page;
     if (ROUTES.includes(route)) setPage(route);
-    const pop = () => { const p = location.pathname.slice(1) as Page; setPage(ROUTES.includes(p) ? p : "home"); };
+    setPath(location.pathname);
+    const pop = () => { const p = location.pathname.split("/")[1] as Page; setPage(ROUTES.includes(p) ? p : "home"); setPath(location.pathname); };
     window.addEventListener("popstate", pop);
     return () => window.removeEventListener("popstate", pop);
   }, []);
@@ -140,7 +143,8 @@ export default function WaslApp({ initialLang = "ar" }: { initialLang?: Lang }) 
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem("wasl-theme", theme); }, [theme]);
   useEffect(() => { localStorage.setItem("wasl-currency", currency); }, [currency]);
 
-  function go(p: Page) { setPage(p); setMenu(false); window.history.pushState({}, "", p === "home" ? "/" : `/${p}`); window.scrollTo({ top: 0, behavior: scrollBehavior() }); }
+  function goAdmin(to: string) { if (to === window.location.pathname) return; setPath(to); window.history.pushState({}, "", to); }
+  function go(p: Page) { setPage(p); setPath(p === "home" ? "/" : `/${p}`); setMenu(false); window.history.pushState({}, "", p === "home" ? "/" : `/${p}`); window.scrollTo({ top: 0, behavior: scrollBehavior() }); }
   function goProvider(slug:string){setProviderPreset(slug);go("models");}
   function showModel(m: CatalogModel) { setSelected(m); go("playground"); }
   function copy(text: string) { navigator.clipboard?.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1800); }
@@ -194,7 +198,7 @@ export default function WaslApp({ initialLang = "ar" }: { initialLang?: Lang }) 
       : <section className="section"><div className="account-signin"><KeyRound size={23} /><p>{isAr ? "سجّل الدخول أو أنشئ حسابًا لإدارة مفاتيحك ورصيدك." : "Sign in or create an account to manage keys and credits."}</p><button className="button-primary" onClick={() => go("login")}>{t.nav.login}</button><button className="pill-link" onClick={() => go("register")}>{t.nav.register}</button></div></section>}</main>}
 
     {page === "admin" && (!session ? <main className="inner-page"><section className="section"><p className="muted" role="status">{isAr ? "جارٍ التحميل…" : "Loading…"}</p></section></main>
-      : session.user && (session.user.role === "admin" || session.user.role === "super_admin" || session.user.role === "support") ? <AdminConsole lang={lang} session={session} />
+      : session.user && (session.user.role === "admin" || session.user.role === "super_admin" || session.user.role === "support") ? <AdminConsole lang={lang} session={session} path={path} onNavigate={goAdmin} />
       : <main className="inner-page"><section className="page-heading section"><h1>{isAr ? "غير مصرّح" : "Not authorised"}</h1><p>{isAr ? "هذه الصفحة لفريق وصل فقط." : "This page is for Wasl staff only."}</p></section></main>)}
 
     {(LEGAL_PAGES as Page[]).includes(page) && <Legal page={page as LegalPage} lang={lang} go={p => go(p)} />}

@@ -8,11 +8,12 @@ import MfaPanel from './mfa';
 import SettingsTab from './admin-settings';
 import SessionTimeout from './session-timeout';
 import ConfirmDialog from './confirm-dialog';
-import { onTabListKeyDown } from '../lib/tabs';
+import { pathForSection, resolveSection, sectionsFor, type AdminSectionId } from '../lib/admin-nav';
 import DataTable from './data-table';
 import { fmtNum, type Lang } from '../lib/format';
 
-type Tab = 'overview' | 'users' | 'approvals' | 'tickets' | 'models' | 'settings' | 'incidents' | 'audit';
+type Tab = AdminSectionId;
+const ICONS: Record<AdminSectionId, typeof Users> = { overview: LayoutDashboard, users: Users, approvals: ShieldCheck, tickets: LifeBuoy, models: Cpu, settings: SlidersHorizontal, incidents: Activity, audit: FileClock };
 type Overview = { users: { total: number; last30Days: number }; activeKeys: number; openTickets: number; revenueLast30DaysMinor: number; usageLast30Days: { requests: number; billedMicroUsd: number; providerMicroUsd: number }; customerCreditsOutstandingMicroUsd: number; recentSignups: { id: string; email: string; name: string | null; createdAt: number }[] };
 type User = { id: string; email: string; name: string | null; role: string; status: string; provider: string; emailVerified: boolean; createdAt: number; lastLoginAt: number | null; balanceMicroUsd: number };
 type Ticket = { id: string; email: string; name: string; subject: string; status: string; priority: string; createdAt: number; updatedAt: number | null };
@@ -22,12 +23,17 @@ type AuditEvent = { id: string; seq: number | null; actorId: string | null; acto
 type Req = { id: string; kind: 'credit_adjustment' | 'role_change' | 'flag_change'; status: string; payload: { amountUsd?: number; note?: string; role?: string; from?: string; flag?: string }; reason: string; target: { id: string; email: string | null }; requestedBy: { id: string; email: string | null }; createdAt: number; expiresAt: number };
 type ModelCfg = { modelId: string; enabled: boolean; markupPercent: number | null; note: string | null; updatedAt: number };
 
-export default function AdminConsole({ lang, session }: { lang: 'ar' | 'en'; session: SessionInfo }) {
+export default function AdminConsole({ lang, session, path, onNavigate }: { lang: 'ar' | 'en'; session: SessionInfo; path: string; onNavigate: (path: string) => void }) {
   const ar = lang === 'ar';
   const tr = (a: string, e: string) => (ar ? a : e);
   const isSuper = session.user?.role === 'super_admin';
   const isAdmin = session.user?.role === 'admin' || isSuper;
-  const [tab, setTab] = useState<Tab>(isAdmin ? 'overview' : 'tickets');
+  // The tab comes from the URL. A missing, unknown or forbidden /admin/<x> shows the first section this role may use (the server still enforces).
+  const allowed = sectionsFor(session.user?.role);
+  const tab: Tab = resolveSection(path, session.user?.role) ?? 'overview';
+  const prod = session.environment === 'production';
+  // A forbidden or unknown /admin/<x> shows another section: correct the address bar without adding a history entry.
+  useEffect(() => { const want = pathForSection(tab); if (path !== want) window.history.replaceState({}, '', want); }, [path, tab]);
   // All staff (support too, SEC-3b) must pass MFA before any admin data loads.
   const [mfa, setMfa] = useState<'checking' | 'ok' | 'need'>('checking');
   const [mfaReason, setMfaReason] = useState('');
@@ -36,23 +42,16 @@ export default function AdminConsole({ lang, session }: { lang: 'ar' | 'en'; ses
   const [stepUpOpen, setStepUpOpen] = useState(false);
   const stepUp = () => { setMfaReason(tr('لتعديل الرصيد أدخل رمزًا جديدًا (صالح ١٥ دقيقة). ما كتبته محفوظ.', 'To change credit, enter a fresh code (valid for 15 minutes). What you typed is kept.')); setStepUpOpen(true); };
   const fmt = (t: number) => new Date(t).toLocaleString(ar ? 'ar-EG' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' });
-  const tabs: { id: Tab; icon: typeof Users; label: string; admin: boolean; superOnly?: boolean }[] = [
-    { id: 'overview', icon: LayoutDashboard, label: tr('نظرة عامة', 'Overview'), admin: false },
-    { id: 'users', icon: Users, label: tr('المستخدمون', 'Users'), admin: true },
-    { id: 'approvals', icon: ShieldCheck, label: tr('الموافقات', 'Approvals'), admin: true },
-    { id: 'tickets', icon: LifeBuoy, label: tr('التذاكر', 'Tickets'), admin: false },
-    { id: 'models', icon: Cpu, label: tr('النماذج والتسعير', 'Models & pricing'), admin: true },
-    { id: 'settings', icon: SlidersHorizontal, label: tr('الإعدادات', 'Settings'), admin: true },
-    { id: 'incidents', icon: Activity, label: tr('الحوادث', 'Incidents'), admin: false },
-    { id: 'audit', icon: FileClock, label: tr('سجل التدقيق', 'Audit log'), admin: true, superOnly: true },
-  ];
+
   if (mfa !== 'ok') return <main className="inner-page"><section className="page-heading section"><span className="section-kicker" lang="en">WASL / ADMIN</span><h1>{tr('لوحة الإدارة', 'Admin console')}</h1><div className="page-heading-art">◈</div></section>
     <section className="section">{mfa === 'checking' ? <p className="muted" role="status">{tr('جارٍ التحميل…', 'Loading…')}</p> : <MfaPanel tr={tr} reason={mfaReason} onVerified={() => { setMfaReason(''); setMfa('ok'); }} />}</section></main>;
   return <main className="inner-page"><section className="page-heading section"><span className="section-kicker" lang="en">WASL / ADMIN</span><h1>{tr('لوحة الإدارة', 'Admin console')}</h1><div className="page-heading-art">◈</div></section>
     <SessionTimeout tr={tr} />
+    <section className="section"><div role="note" aria-label={tr('المنتج والبيئة', 'Product and environment')} style={prod ? { border: '1px solid var(--line)', borderRadius: 8, padding: '6px 12px', background: 'var(--surface)', color: 'var(--ink)' } : { border: '2px dashed currentColor', borderRadius: 8, padding: '6px 12px', background: 'var(--surface-alt)', color: 'var(--ink)', fontWeight: 600 }}>
+      <b lang="en">Wasl AI</b> · {tr('لوحة الإدارة', 'Admin')}{session.environment && <> · <b>{prod ? tr('بيئة الإنتاج', 'Production environment') : tr('بيئة تطوير، ليست الإنتاج', 'Development environment, not production')}</b></>}</div></section>
     {stepUpOpen && <section className="section"><MfaPanel tr={tr} reason={mfaReason} onVerified={() => { setMfaReason(''); setStepUpOpen(false); }} /></section>}
-    <section className="section dashboard-app"><aside className="dash-nav"><div className="dash-tablist" role="tablist" aria-orientation="vertical" aria-label={tr('أقسام الإدارة', 'Admin sections')} onKeyDown={onTabListKeyDown}>{tabs.filter(t => (isAdmin || !t.admin) && (isSuper || !t.superOnly)).map(t => <button key={t.id} id={`admin-tab-${t.id}`} type="button" role="tab" aria-selected={tab === t.id} aria-controls="admin-panel" tabIndex={tab === t.id ? 0 : -1} className={tab === t.id ? 'dash-selected' : ''} onClick={() => setTab(t.id)}><t.icon size={18} />{t.label}</button>)}</div></aside>
-      <div className="dash-body" id="admin-panel" role="tabpanel" aria-labelledby={`admin-tab-${tab}`}>
+    <section className="section dashboard-app"><nav className="dash-nav" aria-label={tr('أقسام الإدارة', 'Admin sections')}><div className="dash-tablist">{allowed.map(s => { const Icon = ICONS[s.id]; return <button key={s.id} type="button" aria-current={tab === s.id ? 'page' : undefined} className={tab === s.id ? 'dash-selected' : ''} onClick={() => onNavigate(pathForSection(s.id))}><Icon size={18} />{tr(s.ar, s.en)}</button>; })}</div></nav>
+      <div className="dash-body" id="admin-panel">
         {tab === 'overview' && <OverviewTab tr={tr} fmt={fmt} />}
         {tab === 'users' && <UsersTab tr={tr} fmt={fmt} onStepUp={stepUp} isSuper={isSuper} />}
         {tab === 'approvals' && <ApprovalsTab tr={tr} fmt={fmt} me={session.user?.id ?? ''} isSuper={isSuper} />}
