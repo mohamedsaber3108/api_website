@@ -118,6 +118,19 @@ describe('FU-23 provider passthrough, fallback code and 402 fields', () => {
     const chat = spec.paths['/chat/completions'].post.responses;
     for (const s of [400, 403, 404, 413, 422, 502]) expect(chat[String(s)]['x-error-codes'], String(s)).toContain('upstream_error');
   });
+  it('the fallback code error is an ERROR_CODES row and the OpenAPI 403, 404, 413 and 422 mention provider passthrough', () => {
+    const row = ERROR_CODES.find(c => c.code === 'error');
+    expect(row, 'fallback row').toBeDefined();
+    expect(row!.ar).not.toMatch(/[A-Za-z]/);
+    const chat = spec.paths['/chat/completions'].post.responses;
+    expect(chat['500']['x-error-codes']).toContain('error');
+    for (const s of [403, 404, 413, 422]) {
+      const d = String(chat[String(s)].description);
+      expect(d, String(s)).toMatch(/model provider/);
+      expect(d, String(s)).toMatch(/pass through/);
+      expect(d, String(s)).toContain('upstream_error');
+    }
+  });
   it('the gateway really passes the provider status through and has the fallback code', () => {
     const gw = read('lib/server/gateway.ts');
     expect(gw).toContain("status === 429 ? 'provider_rate_limited' : 'upstream_error'");
