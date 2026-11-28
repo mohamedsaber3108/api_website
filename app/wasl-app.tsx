@@ -15,6 +15,8 @@ import Legal, { LEGAL_PAGES, legalTitle, type LegalPage } from "../components/le
 import { api, type SessionInfo } from "../lib/client-api";
 import TermsBanner from "../components/terms-banner";
 import { langCookie, langFromCookieHeader } from "../lib/lang";
+import { useRoute } from "../lib/use-route";
+import { buildUrl, parseLocation, screenFor } from "../lib/route-state";
 import { fmtNum } from "../lib/format";
 import { CustomerSupport, TrustCenter, UseCases } from "../components/customer-center";
 import { StatusCenter } from "../components/status-center";
@@ -22,8 +24,8 @@ import { DocsSamples, ErrorCodes, OnboardingChecklist } from "../components/docs
 import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Check, CheckCircle2, ChevronDown, CircleHelp, Code2, Copy, CreditCard, KeyRound, Layers3, Menu, Moon, Play, Send, SlidersHorizontal, Sparkles, Sun, X, Zap } from "lucide-react";
 
 type Lang = "ar" | "en";
-type Page = "home" | "models" | "providers" | "rankings" | "pricing" | "playground" | "docs" | "dashboard" | "use-cases" | "support" | "trust" | "status" | "admin" | AuthMode | LegalPage;
-const ROUTES: Page[] = ["models", "providers", "rankings", "pricing", "playground", "docs", "dashboard", "use-cases", "support", "trust", "status", "admin", "login", "register", "forgot-password", "reset-password", "verify-email", ...LEGAL_PAGES];
+type Page = "home" | "models" | "providers" | "rankings" | "pricing" | "playground" | "docs" | "dashboard" | "use-cases" | "support" | "trust" | "status" | "admin" | "not-found" | AuthMode | LegalPage;
+// Route list, URL parsing and history rules live in lib/route-state.ts (FX-01).
 const AUTH_PAGES: Page[] = ["login", "register", "forgot-password", "reset-password", "verify-email"];
 
 
@@ -32,10 +34,10 @@ const featureIds = ["openai/gpt-6.1-sol", "anthropic/claude-sonnet-5.5", "google
 
 const words = {
   ar: {
-    nav: { home: "الرئيسية", models: "النماذج", providers: "المزوّدون", rankings: "اكتشف", pricing: "الأسعار", playground: "مساحة التجربة", docs: "التوثيق", dashboard: "لوحة التحكم", "use-cases": "حالات الاستخدام", support: "الدعم", trust: "الثقة", status: "الحالة", admin: "الإدارة", login: "تسجيل الدخول", register: "إنشاء حساب", "forgot-password": "نسيت كلمة المرور", "reset-password": "إعادة التعيين", "verify-email": "تأكيد البريد", terms: "شروط الخدمة", privacy: "الخصوصية", refund: "الاسترداد", "acceptable-use": "الاستخدام المقبول" },
+    nav: { home: "الرئيسية", models: "النماذج", providers: "المزوّدون", rankings: "اكتشف", pricing: "الأسعار", playground: "مساحة التجربة", docs: "التوثيق", dashboard: "لوحة التحكم", "use-cases": "حالات الاستخدام", support: "الدعم", trust: "الثقة", status: "الحالة", admin: "الإدارة", login: "تسجيل الدخول", register: "إنشاء حساب", "forgot-password": "نسيت كلمة المرور", "reset-password": "إعادة التعيين", "verify-email": "تأكيد البريد", terms: "شروط الخدمة", privacy: "الخصوصية", refund: "الاسترداد", "acceptable-use": "الاستخدام المقبول", "not-found": "الصفحة غير موجودة" },
     signIn: "ابدأ الآن", eyebrow: "واجهة واحدة، عالم كامل من الذكاء الاصطناعي", hero1: "كل نماذج الذكاء.", hero2: "في وصلة واحدة.", heroDesc: "ابنِ أسرع مع أفضل نماذج النصوص والصور والصوت والفيديو عبر API موحد. اختر ما يناسبك، راقب التكلفة، وادفع حسب استخدامك.", explore: "استكشف النماذج", api: "ابدأ بالبناء", scroll: "اكتشف المنصة", notice: "تجربة موحّدة لنماذج الذكاء الاصطناعي", noticeLink: "تعرّف على الطريقة", sources: "مصادر النماذج المتاحة عبر وصل", sourcesNote: "أسماء الشركات لأصحابها، ولا تعني شراكة أو تزكية.", sectionModels: "النموذج المناسب، في اللحظة المناسبة.", sectionModelsDesc: "استكشف مئات النماذج الفعلية، وقارن القدرات والسياق والأسعار المعلنة في كتالوج واحد.", browseAll: "عرض كل النماذج", whyEyebrow: "لماذا وصل؟", whyTitle: "كل ما تحتاجه للبناء. بدون تعقيد.", whyDesc: "طبقة واحدة واضحة بين فكرتك وأقوى نماذج العالم.", pricingEyebrow: "تسعير واضح", pricingTitle: "ادفع مقابل ما تستخدمه فقط.", pricingDesc: "قارن التكلفة، واحسب استهلاكك التقريبي، واختر العملة الأنسب لعرض السعر.", finalTitle: "فكرتك الكبيرة تبدأ بطلب واحد.", finalDesc: "استكشف النماذج، جرّب الواجهة، وجهّز منتجك القادم.", footer: "واجهة واحدة لكل ما يمكن أن تبنيه.", search: "ابحث عن نموذج أو شركة...", filters: "التصفية", all: "الكل", text: "نصوص", image: "صور", audio: "صوت", video: "فيديو", input: "الإدخال", output: "الإخراج", context: "السياق", perMillion: "/ مليون token", results: "نموذج متاح للعرض", estimated: "أسعار النماذج من كتالوج OpenRouter. التحويل للعملات تقديري للعرض؛ السعر النهائي قد يتضمن رسوم وسائط أو مسارات مختلفة وفوترة المنصة.", calculator: "حاسبة الاستخدام", monthly: "طلبات شهريًا", inputTokens: "متوسط رموز الإدخال", outputTokens: "متوسط رموز الإخراج", estimatedCost: "التكلفة الشهرية التقريبية", playgroundTitle: "جرّب الفكرة قبل كتابة الكود.", playgroundDesc: "اختر نموذجًا واكتب رسالة لتشاهد تجربة الواجهة. الردود هنا توضيحية وليست استدعاءات API حقيقية.", promptPlaceholder: "اكتب رسالتك هنا...", send: "إرسال", sample: "اقترح اسمًا لتطبيق تعليمي ذكي باللغة العربية", demoAnswer: "فكرة جميلة! إليك ثلاثة أسماء مقترحة: «مدار» لمسار تعلّم مستمر، «نبراس» لمساعد يرشد المتعلم، و«أفق» لتجربة تفتح فرصًا جديدة. يمكنك اختيار اسم يعكس شخصية منتجك.", demoLabel: "عرض توضيحي", docsTitle: "وثائق بسيطة. بداية أسرع.", docsDesc: "نفس شكل API الشائع للمحادثات، مع نقطة اتصال واحدة. المثال يوضح البنية المقترحة بعد تشغيل الخدمة.", copy: "نسخ", copied: "تم النسخ", dashboardTitle: "مساحة مطوّرك، تحت السيطرة.", dashboardDesc: "معاينة لوحة التحكم المقترحة لإدارة الرصيد والمفاتيح والاستخدام عند إطلاق الخدمة.", preview: "معاينة المنتج", balance: "الرصيد المتاح", requests: "طلبات هذا الشهر", activeKeys: "مفاتيح API", createKey: "إنشاء مفتاح", setupRequired: "يتطلب تفعيل الحساب والفوترة والربط بمزود النماذج قبل إصدار مفاتيح حقيقية.", contact: "طلب تفعيل الخدمة", faq: "أسئلة شائعة", launch: "كيف أبدأ؟", launchAns: "استكشف النماذج والأسعار التقديرية. بعد ربط مزود النماذج والدفع والفوترة، يصبح إصدار مفتاح API والبدء متاحًا.", priceQ: "هل الأسعار بالجنيه المصري نهائية؟", priceA: "التحويل للجنيه المصري للعرض فقط باستخدام سعر صرف محدث يوميًا. سعر البيع النهائي يتحدد عند تفعيل بوابة الدفع وسياسة التسعير.", routeQ: "هل الـAPI يعمل الآن؟", routeA: "هذه نسخة منتج تفاعلية لعرض التجربة. تشغيل الطلبات الحقيقية يتطلب مفاتيح مزود، نظام رصيد ودفع، وضوابط استخدام.", empty: "لا توجد نتائج مطابقة. جرّب بحثًا أو تصنيفًا آخر.", guide: "دليل البداية", signNotice: "قريبًا: حسابات المطورين والفوترة", theme: "المظهر", language: "اللغة", currency: "العملة" },
   en: {
-    nav: { home: "Home", models: "Models", providers: "Providers", rankings: "Discover", pricing: "Pricing", playground: "Playground", docs: "Docs", dashboard: "Dashboard", "use-cases": "Use cases", support: "Support", trust: "Trust", status: "Status", admin: "Admin", login: "Sign in", register: "Sign up", "forgot-password": "Forgot password", "reset-password": "Reset password", "verify-email": "Verify email", terms: "Terms", privacy: "Privacy", refund: "Refunds", "acceptable-use": "Acceptable use" },
+    nav: { home: "Home", models: "Models", providers: "Providers", rankings: "Discover", pricing: "Pricing", playground: "Playground", docs: "Docs", dashboard: "Dashboard", "use-cases": "Use cases", support: "Support", trust: "Trust", status: "Status", admin: "Admin", login: "Sign in", register: "Sign up", "forgot-password": "Forgot password", "reset-password": "Reset password", "verify-email": "Verify email", terms: "Terms", privacy: "Privacy", refund: "Refunds", "acceptable-use": "Acceptable use", "not-found": "Page not found" },
     signIn: "Get started", eyebrow: "One interface. An entire AI universe.", hero1: "Every AI model.", hero2: "One connection.", heroDesc: "Build faster with leading text, image, audio, and video models through a unified API. Choose the right fit, understand the cost, and pay for what you use.", explore: "Explore models", api: "Start building", scroll: "Discover the platform", notice: "A unified experience for leading AI models", noticeLink: "See how it works", sources: "Model sources available through Wasl", sourcesNote: "Company names belong to their owners. This does not imply a partnership or endorsement.", sectionModels: "The right model, at the right moment.", sectionModelsDesc: "Explore hundreds of real catalog models and compare capabilities, context, and published rates in one place.", browseAll: "Browse all models", whyEyebrow: "Why Wasl", whyTitle: "Everything you need to build. Nothing in your way.", whyDesc: "One clear layer between your idea and the world's leading AI models.", pricingEyebrow: "Clear pricing", pricingTitle: "Only pay for what you use.", pricingDesc: "Compare costs, estimate your usage, and display pricing in the currency that works for you.", finalTitle: "Your next big idea starts with one call.", finalDesc: "Explore models, try the interface, and get ready to build.", footer: "One interface for everything you can build.", search: "Search models or providers...", filters: "Filters", all: "All", text: "Text", image: "Image", audio: "Audio", video: "Video", input: "Input", output: "Output", context: "Context", perMillion: "/ 1M tokens", results: "models in this preview", estimated: "Model rates come from the OpenRouter catalog. Currency conversion is display-only; final charges may include modality, routing, and platform fees.", calculator: "Usage calculator", monthly: "Requests per month", inputTokens: "Average input tokens", outputTokens: "Average output tokens", estimatedCost: "Estimated monthly cost", playgroundTitle: "Test the idea before writing code.", playgroundDesc: "Choose a model and write a message to preview the interface. Responses here are examples, not live API calls.", promptPlaceholder: "Write your message...", send: "Send", sample: "Suggest a name for an Arabic AI learning app", demoAnswer: "Great idea! Here are three directions: ‘Madar’ for a continuous learning journey, ‘Nebras’ for a guiding companion, and ‘Ofoq’ for an experience that opens new horizons. Pick the name that matches your product's personality.", demoLabel: "Interactive preview", docsTitle: "Simple docs. Faster starts.", docsDesc: "A familiar chat API shape with one endpoint. This sample illustrates the intended structure once the service is live.", copy: "Copy", copied: "Copied", dashboardTitle: "Your developer space, in control.", dashboardDesc: "A preview of the planned dashboard for credits, API keys, and usage once the service launches.", preview: "Product preview", balance: "Available balance", requests: "Requests this month", activeKeys: "API keys", createKey: "Create key", setupRequired: "Account, billing, and provider integration must be activated before real keys can be issued.", contact: "Request activation", faq: "Frequently asked questions", launch: "How do I get started?", launchAns: "Explore models and estimated costs. Key issuance and live requests become available after provider, payment, and billing integration.", priceQ: "Are local currency prices final?", priceA: "EGP conversions are display estimates using daily exchange rates. Final checkout pricing depends on the payment and billing configuration.", routeQ: "Is the API live now?", routeA: "This is an interactive product preview. Real requests require a provider key, credit and payment system, and usage controls.", empty: "No matching models. Try another search or filter.", guide: "Quickstart", signNotice: "Developer accounts and billing coming soon", theme: "Theme", language: "Language", currency: "Currency" },
 };
 
@@ -51,9 +53,9 @@ export default function WaslApp({ initialLang = "ar" }: { initialLang?: Lang }) 
   const [lang, setLang] = useState<Lang>(initialLang);
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [currency, setCurrency] = useState<Currency>("USD");
-  const [page, setPage] = useState<Page>("home");
-  // Full URL path, so admin tabs (/admin/users) follow the address bar. FX-01 may generalise this.
-  const [path, setPath] = useState("/");
+  const { screen, navigate, close } = useRoute();
+  const page = screen.page as Page;
+  const path = buildUrl(screen);
   const [menu, setMenu] = useState(false);
   const [providerPreset, setProviderPreset] = useState<string | undefined>(undefined);
   const [catalog, setCatalog] = useState<CatalogModel[]>(snapshot.models as CatalogModel[]);
@@ -132,21 +134,24 @@ export default function WaslApp({ initialLang = "ar" }: { initialLang?: Lang }) 
     // The cookie (read by the server for first paint) wins; localStorage only fills in for visitors who have no cookie yet.
     if (savedLang === "en" && langFromCookieHeader(document.cookie) === null) setLang("en");
     if (savedCurrency && savedCurrency in FX) setCurrency(savedCurrency as Currency);
-    const route = location.pathname.split("/")[1] as Page;
-    if (ROUTES.includes(route)) setPage(route);
-    setPath(location.pathname);
-    const pop = () => { const p = location.pathname.split("/")[1] as Page; setPage(ROUTES.includes(p) ? p : "home"); setPath(location.pathname); };
-    window.addEventListener("popstate", pop);
-    return () => window.removeEventListener("popstate", pop);
   }, []);
   useEffect(() => { document.documentElement.setAttribute("dir", isAr ? "rtl" : "ltr"); document.documentElement.setAttribute("lang", lang); localStorage.setItem("wasl-lang", lang); document.cookie = langCookie(lang, location.protocol === "https:"); }, [lang, isAr]);
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem("wasl-theme", theme); }, [theme]);
   useEffect(() => { localStorage.setItem("wasl-currency", currency); }, [currency]);
 
-  function goAdmin(to: string) { if (to === window.location.pathname) return; setPath(to); window.history.pushState({}, "", to); }
-  function go(p: Page) { setPage(p); setPath(p === "home" ? "/" : `/${p}`); setMenu(false); window.history.pushState({}, "", p === "home" ? "/" : `/${p}`); window.scrollTo({ top: 0, behavior: scrollBehavior() }); }
+  // A model id in the URL (/playground?model=...) selects that model, so Back and a reload restore it.
+  const urlModel = screen.params.model;
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { const m = urlModel ? catalog.find(x => x.id === urlModel) : undefined; if (m) setSelected(m); }, [urlModel, catalog]);
+  function goAdmin(to: string) { navigate(to); }
+  function go(p: Page) { navigate(screenFor(p)); setMenu(false); window.scrollTo({ top: 0, behavior: scrollBehavior() }); }
+  function openDetail(id: string | null) {
+    if (id) { navigate(screenFor("models", null, { model: id })); return; }
+    const cur = parseLocation(window.location); // an action button may already have left the page: then there is nothing to close
+    if (cur.page === "models" && cur.params.model) close(screenFor("models"));
+  }
   function goProvider(slug:string){setProviderPreset(slug);go("models");}
-  function showModel(m: CatalogModel) { setSelected(m); go("playground"); }
+  function showModel(m: CatalogModel) { setSelected(m); setMenu(false); navigate(screenFor("playground", null, { model: m.id })); window.scrollTo({ top: 0, behavior: scrollBehavior() }); }
   function copy(text: string) { navigator.clipboard?.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1800); }
   const code = `curl ${apiOrigin}/api/v1/chat/completions \\\n  -H "Authorization: Bearer wasl_xxx" \\\n  -H "Content-Type: application/json" \\\n  -d '{\n    "model": "${selected.id}",\n    "messages": [{"role": "user", "content": "Hello, world!"}]\n  }'`;
 
@@ -175,7 +180,7 @@ export default function WaslApp({ initialLang = "ar" }: { initialLang?: Lang }) 
       <section className="cta-section"><div className="cta-orb" /><div className="section cta-content"><span className="cta-kicker"><span /> WASL AI / GET STARTED</span><h2>{t.finalTitle}</h2><p>{t.finalDesc}</p><div><button className="button-white" onClick={() => go("models")}>{t.explore} <ArrowUpRight size={18} /></button><button className="button-outline" onClick={() => go("docs")}>{t.guide} <BookOpen size={17} /></button></div></div></section>
     </main>}
 
-    {page === "models" && <main className="inner-page"><section className="page-heading section"><span className="section-kicker" lang="en">WASL / MODEL LIBRARY</span><h1>{isAr ? "كل الإمكانيات. مكان واحد." : "Every possibility. One place."}</h1><p>{t.sectionModelsDesc}</p><div className="page-heading-art">✳</div></section><section className="section explorer"><CatalogExplorer models={models} initialProvider={providerPreset} currency={currency} rates={rates} lang={lang} updatedAt={catalogUpdated} live={catalogLive} onTry={showModel} onPrice={m=>{setSelected(m);go('pricing')}}/><div className="fx-source">{isAr?'تحويل العملات للعرض فقط، آخر تحديث:':'Currency display only, updated:'} {new Date(fxUpdated).toLocaleString(isAr?'ar-EG':'en-US',{dateStyle:'medium'})} · <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">Rates By Exchange Rate API</a></div></section></main>}
+    {page === "models" && <main className="inner-page"><section className="page-heading section"><span className="section-kicker" lang="en">WASL / MODEL LIBRARY</span><h1>{isAr ? "كل الإمكانيات. مكان واحد." : "Every possibility. One place."}</h1><p>{t.sectionModelsDesc}</p><div className="page-heading-art">✳</div></section><section className="section explorer"><CatalogExplorer models={models} initialProvider={providerPreset} currency={currency} rates={rates} lang={lang} updatedAt={catalogUpdated} live={catalogLive} onTry={showModel} onPrice={m=>{setSelected(m);go('pricing')}} detailId={page==="models"?screen.params.model??null:null} onDetail={openDetail}/><div className="fx-source">{isAr?'تحويل العملات للعرض فقط، آخر تحديث:':'Currency display only, updated:'} {new Date(fxUpdated).toLocaleString(isAr?'ar-EG':'en-US',{dateStyle:'medium'})} · <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">Rates By Exchange Rate API</a></div></section></main>}
 
     {page === "providers" && <main className="inner-page"><Providers models={models} currency={currency} rates={rates} lang={lang} onProvider={goProvider}/></main>}
 
@@ -194,14 +199,16 @@ export default function WaslApp({ initialLang = "ar" }: { initialLang?: Lang }) 
 
     {page === "dashboard" && <main className="inner-page"><section className="page-heading section"><span className="section-kicker" lang="en">WASL / DEVELOPER CONSOLE</span><h1>{t.dashboardTitle}</h1><p>{isAr ? "الرصيد والمفاتيح والاستخدام والفواتير والدعم في مكان واحد." : "Credits, keys, usage, invoices, and support in one place."}</p><div className="page-heading-art">◈</div></section>
       {!session ? <section className="section"><p>{isAr ? "جارٍ التحميل…" : "Loading…"}</p></section>
-      : session.user ? <Dashboard lang={lang} session={session} refreshSession={refreshSession} go={p => go(p as Page)} />
+      : session.user ? <Dashboard lang={lang} session={session} refreshSession={refreshSession} go={p => go(p as Page)} tab={screen.sub} onTab={t => navigate(screenFor("dashboard", t))} />
       : <section className="section"><div className="account-signin"><KeyRound size={23} /><p>{isAr ? "سجّل الدخول أو أنشئ حسابًا لإدارة مفاتيحك ورصيدك." : "Sign in or create an account to manage keys and credits."}</p><button className="button-primary" onClick={() => go("login")}>{t.nav.login}</button><button className="pill-link" onClick={() => go("register")}>{t.nav.register}</button></div></section>}</main>}
 
     {page === "admin" && (!session ? <main className="inner-page"><section className="section"><p className="muted" role="status">{isAr ? "جارٍ التحميل…" : "Loading…"}</p></section></main>
       : session.user && (session.user.role === "admin" || session.user.role === "super_admin" || session.user.role === "support") ? <AdminConsole lang={lang} session={session} path={path} onNavigate={goAdmin} />
       : <main className="inner-page"><section className="page-heading section"><h1>{isAr ? "غير مصرّح" : "Not authorised"}</h1><p>{isAr ? "هذه الصفحة لفريق وصل فقط." : "This page is for Wasl staff only."}</p></section></main>)}
 
-    {(LEGAL_PAGES as Page[]).includes(page) && <Legal page={page as LegalPage} lang={lang} go={p => go(p)} />}
+    {(LEGAL_PAGES as Page[]).includes(page) && <Legal page={page as LegalPage} lang={lang} go={p => go(p)} version={screen.params.v ?? null} />}
+
+    {page === "not-found" && <main className="inner-page"><section className="page-heading section"><h1>{isAr ? "الصفحة غير موجودة" : "Page not found"}</h1><p>{isAr ? "الرابط الذي فتحته غير موجود." : "The address you opened does not exist."}</p><button className="button-primary" onClick={() => go("home")}>{isAr ? "العودة للرئيسية" : "Back to home"}</button></section></main>}
 
     {AUTH_PAGES.includes(page) && <AuthPage mode={page as AuthMode} lang={lang} session={session} go={p => go(p as Page)} onChanged={refreshSession} />}
 
