@@ -1,6 +1,6 @@
 'use client';
 import { Fragment, useCallback, useEffect, useState } from 'react';
-import { Activity, Cpu, FileClock, LayoutDashboard, LifeBuoy, ShieldCheck, SlidersHorizontal, Users } from 'lucide-react';
+import { Activity, Cpu, FileClock, LayoutDashboard, LifeBuoy, Puzzle, ShieldCheck, SlidersHorizontal, Users } from 'lucide-react';
 import { api, ApiError, errorMessage, usd, type SessionInfo } from '../lib/client-api';
 import { approvalCodeMessage } from '../lib/admin-error';
 import StateView, { useAdminLoad } from './ui/state-view';
@@ -14,7 +14,7 @@ import DataTable from './data-table';
 import { fmtNum, type Lang } from '../lib/format';
 
 type Tab = AdminSectionId;
-const ICONS: Record<AdminSectionId, typeof Users> = { overview: LayoutDashboard, users: Users, approvals: ShieldCheck, tickets: LifeBuoy, models: Cpu, settings: SlidersHorizontal, incidents: Activity, audit: FileClock };
+const ICONS: Record<AdminSectionId, typeof Users> = { overview: LayoutDashboard, users: Users, approvals: ShieldCheck, tickets: LifeBuoy, models: Cpu, settings: SlidersHorizontal, incidents: Activity, engines: Puzzle, audit: FileClock };
 type Overview = { users: { total: number; last30Days: number }; activeKeys: number; openTickets: number; revenueLast30DaysMinor: number; usageLast30Days: { requests: number; billedMicroUsd: number; providerMicroUsd: number }; customerCreditsOutstandingMicroUsd: number; recentSignups: { id: string; email: string; name: string | null; createdAt: number }[] };
 type User = { id: string; email: string; name: string | null; role: string; status: string; provider: string; emailVerified: boolean; createdAt: number; lastLoginAt: number | null; balanceMicroUsd: number };
 type Ticket = { id: string; email: string; name: string; subject: string; status: string; priority: string; createdAt: number; updatedAt: number | null };
@@ -60,6 +60,7 @@ export default function AdminConsole({ lang, session, path, onNavigate }: { lang
         {tab === 'models' && <ModelsTab tr={tr} fmt={fmt} />}
         {tab === 'settings' && <SettingsTab tr={tr} fmt={fmt} />}
         {tab === 'incidents' && <IncidentsTab tr={tr} fmt={fmt} canEdit={isAdmin} />}
+        {tab === 'engines' && <EnginesTab tr={tr} fmt={fmt} />}
         {tab === 'audit' && (isSuper ? <AuditTab tr={tr} fmt={fmt} /> : <div className="dash-panel"><h3>{tr('سجل التدقيق', 'Audit log')}</h3><p className="muted" role="status">{tr('سجل التدقيق للمديرين الأعلى فقط.', 'The audit log is for super admins only.')}</p></div>)}
       </div></section></main>;
 }
@@ -75,6 +76,17 @@ function apiMsg(e: unknown, tr: P['tr']): string {
     if (known) return known;
   }
   return errorMessage(e);
+}
+
+type EnginesInfo = { generated_at: string; engines: { name: string; description: string; version: string; enabled: boolean; health: { last_ok_at: string | null; last_error: string | null }; subscribed_events: string[] }[] };
+
+function EnginesTab({ tr, fmt }: P) {
+  const fetchEngines = useCallback(() => api<EnginesInfo>('/api/admin/engines'), []);
+  const er = useAdminLoad(fetchEngines, d => d.engines.length === 0);
+  const list = er.data?.engines ?? [];
+  return <div className="dash-panel"><div className="panel-head"><h3>{tr('المحركات', 'Engines')}</h3></div>
+    <StateView r={er} tr={tr} fmt={fmt} emptyText={tr('لا توجد محركات.', 'No engines.')}><DataTable caption={tr('المحركات', 'Engines')} heads={[tr('المحرك', 'Engine'), tr('الإصدار', 'Version'), tr('الحالة', 'State'), tr('آخر نجاح', 'Last OK'), tr('آخر خطأ', 'Last error'), tr('الأحداث', 'Events')]}>{list.map(e => <tr key={e.name}><th scope="row"><b lang="en">{e.name}</b><br /><small lang="en">{e.description}</small></th><td><bdi dir="ltr">{e.version}</bdi></td><td>{e.enabled ? tr('مفعّل', 'Enabled') : tr('معطّل', 'Disabled')}</td><td>{e.health.last_ok_at ? fmt(Date.parse(e.health.last_ok_at)) : '-'}</td><td><bdi dir="ltr">{e.health.last_error ?? '-'}</bdi></td><td><bdi dir="ltr">{e.subscribed_events.join(', ') || '-'}</bdi></td></tr>)}</DataTable></StateView>
+    <p className="muted">{tr('الحالة لكل نسخة خادم وتبدأ من جديد عند إعادة التشغيل.', 'Health is per server instance and resets on restart.')}</p></div>;
 }
 
 function OverviewTab({ tr, fmt }: P) {
