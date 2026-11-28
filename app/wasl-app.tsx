@@ -143,7 +143,7 @@ export default function WaslApp({ initialLang = "ar" }: { initialLang?: Lang }) 
   const urlModel = screen.params.model;
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { const m = urlModel ? catalog.find(x => x.id === urlModel) : undefined; if (m) setSelected(m); }, [urlModel, catalog]);
-  function goAdmin(to: string) { navigate(to); }
+  function goAdmin(to: string, replace = false) { navigate(to, { replace }); }
   function go(p: Page) { navigate(screenFor(p)); setMenu(false); window.scrollTo({ top: 0, behavior: scrollBehavior() }); }
   function openDetail(id: string | null) {
     if (id) { navigate(screenFor("models", null, { model: id })); return; }
