@@ -1,6 +1,6 @@
 /** Admin sections (AD-01). Pure data, no React. The server routes still enforce every role; this only decides what the UI shows. */
 export type AdminRole = 'customer' | 'support' | 'admin' | 'super_admin';
-export type AdminSectionId = 'overview' | 'users' | 'approvals' | 'tickets' | 'models' | 'settings' | 'incidents' | 'audit';
+export type AdminSectionId = 'overview' | 'users' | 'approvals' | 'tickets' | 'models' | 'settings' | 'incidents' | 'engines' | 'audit';
 export type AdminSection = { id: AdminSectionId; ar: string; en: string; minRole: Exclude<AdminRole, 'customer'> };
 
 const RANK: Record<AdminRole, number> = { customer: 0, support: 1, admin: 2, super_admin: 3 };
@@ -18,6 +18,7 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   { id: 'models', ar: 'النماذج والتسعير', en: 'Models & pricing', minRole: 'admin' },
   { id: 'settings', ar: 'الإعدادات', en: 'Settings', minRole: 'admin' },
   { id: 'incidents', ar: 'الحوادث', en: 'Incidents', minRole: 'support' },
+  { id: 'engines', ar: 'المحركات', en: 'Engines', minRole: 'support' },
   { id: 'audit', ar: 'سجل التدقيق', en: 'Audit log', minRole: 'super_admin' },
 ];
 
