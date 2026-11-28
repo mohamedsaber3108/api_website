@@ -8,11 +8,14 @@ export type LoadResult<T> = Fetch<T> & { view: ViewState; reload: () => Promise<
 export function useAdminLoad<T>(fetcher: () => Promise<T>, isEmpty?: (d: T) => boolean): LoadResult<T> {
   const [s, setS] = useState<Fetch<T>>({ data: null, error: null, loading: true, updatedAt: null });
   const seq = useRef(0);
+  // The fetcher that produced the data on screen. A new fetcher (new filter or search) drops the old rows,
+  // so a failed load never shows the previous filter's rows as "stale".
+  const owner = useRef<(() => Promise<T>) | null>(null);
   const reload = useCallback(() => {
     const id = ++seq.current;
-    setS(p => ({ ...p, loading: true }));
+    setS(p => (owner.current === fetcher ? { ...p, loading: true } : { data: null, error: null, loading: true, updatedAt: null }));
     return fetcher().then(
-      data => { if (id === seq.current) setS({ data, error: null, loading: false, updatedAt: Date.now() }); },
+      data => { if (id === seq.current) { owner.current = fetcher; setS({ data, error: null, loading: false, updatedAt: Date.now() }); } },
       e => { if (id === seq.current) setS(p => ({ ...p, loading: false, error: toErrorInfo(e) })); },
     );
   }, [fetcher]);
