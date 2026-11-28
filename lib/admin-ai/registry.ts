@@ -48,7 +48,7 @@ export const PERMISSIONS: Record<string, readonly string[]> = {
 export const permissionsFor = (role: Role | string): readonly string[] => PERMISSIONS[role] ?? [];
 
 /** Keys that can hold a secret. The handlers already pick columns by name; this is the second wall. */
-const SECRET_KEY = /pass(word)?|hash|secret|mfa|cipher|api_?key|authorization|cookie|^key$|^(?:[a-z]+[_-])?token$/i;
+const SECRET_KEY = /pass(word)?|hash|secret|mfa|otp|recovery|credential|private|cipher|api_?key|authorization|cookie|^key$|^code$|^(?:[a-z]+[_-])?token$/i;
 const SECRET_KEY_CAMEL = /[a-z]Token$/;
 
 /** Deep copy without secret-like keys; every string goes through lib/server/redact.ts (keys, bearer tokens, hex tokens, e-mail addresses). */
@@ -156,11 +156,11 @@ export const REGISTRY: ToolEntry[] = [
     },
   ),
   tool(
-    { name: 'list_audit_events', description: 'Search the audit log, newest first. Filters: actor (id or e-mail), action (part of name), target, result. super_admin only.', required_permission: 'audit:read', max_rows: 50, input_schema: obj({ actor: { type: 'string', maxLength: 120 }, action: { type: 'string', maxLength: 120 }, target: { type: 'string', maxLength: 120 }, result: { type: 'string', enum: ['success', 'denied', 'failed'] }, limit: { type: 'integer', minimum: 1, maximum: 50, default: 20 } }), output_schema: rowsOut(50, { id: 'string', createdAt: 'integer', actorId: 'string', actorEmail: 'string', actorRole: 'string', action: 'string', targetType: 'string', targetId: 'string', result: 'string', reason: 'string', meta: 'object', before: 'object', after: 'object' }) },
+    { name: 'list_audit_events', description: 'Search the audit log, newest first. Filters: actor (id or e-mail), action (part of name), target, result. super_admin only.', required_permission: 'audit:read', max_rows: 50, input_schema: obj({ actor: { type: 'string', maxLength: 120 }, action: { type: 'string', maxLength: 120 }, target: { type: 'string', maxLength: 120 }, result: { type: 'string', enum: ['success', 'denied', 'failed'] }, limit: { type: 'integer', minimum: 1, maximum: 50, default: 20 } }), output_schema: rowsOut(50, { id: 'string', createdAt: 'integer', actorId: 'string', actorRole: 'string', action: 'string', targetType: 'string', targetId: 'string', result: 'string', reason: 'string', meta: 'object', before: 'object', after: 'object' }) },
     z.object({ actor: text.optional(), action: text.optional(), target: text.optional(), result: z.enum(['success', 'denied', 'failed']).optional(), limit: limit(20) }).strict(),
     async ({ limit: n, ...filters }, { request }) => {
       const a = await viaRoute(request, auditRoute.GET, '/api/admin/audit', { ...filters, limit: n + 1 });
-      const rows = ((a.events as Record<string, unknown>[]) ?? []).map(r => pick(r, ['id', 'createdAt', 'actorId', 'actorEmail', 'actorRole', 'action', 'targetType', 'targetId', 'result', 'reason', 'meta', 'before', 'after']));
+      const rows = ((a.events as Record<string, unknown>[]) ?? []).map(r => pick(r, ['id', 'createdAt', 'actorId', 'actorRole', 'action', 'targetType', 'targetId', 'result', 'reason', 'meta', 'before', 'after']));
       return { result: { rows: rows.slice(0, n), truncated: rows.length > n }, source: 'GET /api/admin/audit' };
     },
   ),
