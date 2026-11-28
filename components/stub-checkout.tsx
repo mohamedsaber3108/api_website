@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { api, errorMessage } from "../lib/client-api";
+import { UsamLogo } from "./usam-logo";
 
 type Lang = "ar" | "en";
 
@@ -25,6 +26,8 @@ export default function StubCheckout({ lang, payment }: { lang: Lang; payment: {
   }
 
   return (
+    <>
+    <header className="site-header"><div className="nav-inner"><span className="brand"><UsamLogo variant="nav" height={30} /><span>wasl<span className="brand-dot">.</span><small>AI</small></span></span></div></header>
     <main className="inner-page" dir={lang === "ar" ? "rtl" : "ltr"} lang={lang}>
       <section className="section auth-wrap">
         <div className="auth-card">
@@ -51,5 +54,6 @@ export default function StubCheckout({ lang, payment }: { lang: Lang; payment: {
         </div>
       </section>
     </main>
+    </>
   );
 }
