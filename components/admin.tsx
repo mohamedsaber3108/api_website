@@ -33,6 +33,8 @@ export default function AdminConsole({ lang, session, path, onNavigate }: { lang
   const allowed = sectionsFor(session.user?.role);
   const tab: Tab = resolveSection(path, session.user?.role) ?? 'overview';
   const prod = session.environment === 'production';
+  // A forbidden or unknown /admin/<x> shows another section: correct the address bar without adding a history entry.
+  useEffect(() => { const want = pathForSection(tab); if (path !== want) window.history.replaceState({}, '', want); }, [path, tab]);
   // All staff (support too, SEC-3b) must pass MFA before any admin data loads.
   const [mfa, setMfa] = useState<'checking' | 'ok' | 'need'>('checking');
   const [mfaReason, setMfaReason] = useState('');
@@ -46,7 +48,7 @@ export default function AdminConsole({ lang, session, path, onNavigate }: { lang
     <section className="section">{mfa === 'checking' ? <p className="muted" role="status">{tr('جارٍ التحميل…', 'Loading…')}</p> : <MfaPanel tr={tr} reason={mfaReason} onVerified={() => { setMfaReason(''); setMfa('ok'); }} />}</section></main>;
   return <main className="inner-page"><section className="page-heading section"><span className="section-kicker" lang="en">WASL / ADMIN</span><h1>{tr('لوحة الإدارة', 'Admin console')}</h1><div className="page-heading-art">◈</div></section>
     <SessionTimeout tr={tr} />
-    <section className="section"><div role="note" aria-label={tr('المنتج والبيئة', 'Product and environment')} style={prod ? { border: '1px solid currentColor', borderRadius: 8, padding: '6px 12px', opacity: 0.85 } : { border: '2px dashed currentColor', borderRadius: 8, padding: '6px 12px', background: 'rgba(245, 158, 11, 0.18)', fontWeight: 600 }}>
+    <section className="section"><div role="note" aria-label={tr('المنتج والبيئة', 'Product and environment')} style={prod ? { border: '1px solid var(--line)', borderRadius: 8, padding: '6px 12px', background: 'var(--surface)', color: 'var(--ink)' } : { border: '2px dashed currentColor', borderRadius: 8, padding: '6px 12px', background: 'var(--surface-alt)', color: 'var(--ink)', fontWeight: 600 }}>
       <b lang="en">Wasl AI</b> · {tr('لوحة الإدارة', 'Admin')}{session.environment && <> · <b>{prod ? tr('بيئة الإنتاج', 'Production environment') : tr('بيئة تطوير، ليست الإنتاج', 'Development environment, not production')}</b></>}</div></section>
     {stepUpOpen && <section className="section"><MfaPanel tr={tr} reason={mfaReason} onVerified={() => { setMfaReason(''); setStepUpOpen(false); }} /></section>}
     <section className="section dashboard-app"><nav className="dash-nav" aria-label={tr('أقسام الإدارة', 'Admin sections')}><div className="dash-tablist">{allowed.map(s => { const Icon = ICONS[s.id]; return <button key={s.id} type="button" aria-current={tab === s.id ? 'page' : undefined} className={tab === s.id ? 'dash-selected' : ''} onClick={() => onNavigate(pathForSection(s.id))}><Icon size={18} />{tr(s.ar, s.en)}</button>; })}</div></nav>

@@ -4,6 +4,7 @@ import { accounts, invoices, payments } from '../../../db/schema';
 import { audit } from '../audit';
 import { sendEmail } from '../email';
 import { ledgerInsert } from '../ledger';
+import { fmtAmount } from '../../format';
 
 /** The amount or currency the provider reports is not what we stored. Nothing was credited or marked paid. */
 export class PaymentMismatchError extends Error {
@@ -43,8 +44,9 @@ export async function completePayment(paymentId: string, intent: string | null, 
   ]);
   if (claimed.length !== 1) return false; // another call won the claim; it sends the mail
   const [acct] = await db.select({ email: accounts.email }).from(accounts).where(eq(accounts.userId, p.userId)).limit(1);
-  const paidText = `${(p.amountMinor / 100).toFixed(2)} ${p.currency.toUpperCase()}`;
-  if (acct) await sendEmail({ to: acct.email, subject: `Wasl AI receipt ${number}`, text: `Thanks. We added $${(p.creditMicroUsd / 1e6).toFixed(2)} in credits to your account.\nYou paid ${paidText}.\nInvoice: ${number}\n\nشكرًا لك. المبلغ المدفوع: ${paidText}` });
+  const paidEn = fmtAmount(p.amountMinor, p.currency, 'en');
+  const paidAr = fmtAmount(p.amountMinor, p.currency, 'ar');
+  if (acct) await sendEmail({ to: acct.email, subject: `Wasl AI receipt ${number}`, text: `Thanks. We added $${(p.creditMicroUsd / 1e6).toFixed(2)} in credits to your account.\nYou paid ${paidEn}.\nInvoice: ${number}\n\nشكرًا لك. المبلغ المدفوع: ${paidAr}` });
   await audit(null, p.userId, 'billing.payment_completed', { type: 'payment', id: p.id });
   return true;
 }
