@@ -129,6 +129,7 @@ describe('FU-23 provider passthrough, fallback code and 402 fields', () => {
       expect(d, String(s)).toMatch(/model provider/);
       expect(d, String(s)).toMatch(/pass through/);
       expect(d, String(s)).toContain('upstream_error');
+      expect(d, String(s)).toContain('On /chat/completions only');
     }
   });
   it('the gateway really passes the provider status through and has the fallback code', () => {
