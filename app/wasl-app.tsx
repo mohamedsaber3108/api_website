@@ -143,7 +143,7 @@ export default function WaslApp({ initialLang = "ar" }: { initialLang?: Lang }) 
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem("wasl-theme", theme); }, [theme]);
   useEffect(() => { localStorage.setItem("wasl-currency", currency); }, [currency]);
 
-  function goAdmin(to: string) { setPath(to); window.history.pushState({}, "", to); }
+  function goAdmin(to: string) { if (to === window.location.pathname) return; setPath(to); window.history.pushState({}, "", to); }
   function go(p: Page) { setPage(p); setPath(p === "home" ? "/" : `/${p}`); setMenu(false); window.history.pushState({}, "", p === "home" ? "/" : `/${p}`); window.scrollTo({ top: 0, behavior: scrollBehavior() }); }
   function goProvider(slug:string){setProviderPreset(slug);go("models");}
   function showModel(m: CatalogModel) { setSelected(m); go("playground"); }
