@@ -3,6 +3,7 @@ import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Activity, Cpu, FileClock, LayoutDashboard, LifeBuoy, ShieldCheck, SlidersHorizontal, Users } from 'lucide-react';
 import { api, ApiError, errorMessage, usd, type SessionInfo } from '../lib/client-api';
 import { approvalCodeMessage } from '../lib/admin-error';
+import StateView, { useAdminLoad } from './ui/state-view';
 import Dialog from './dialog';
 import MfaPanel from './mfa';
 import SettingsTab from './admin-settings';
@@ -75,47 +76,48 @@ function apiMsg(e: unknown, tr: P['tr']): string {
 }
 
 function OverviewTab({ tr, fmt }: P) {
-  const [o, setO] = useState<Overview | null>(null);
-  const [error, setError] = useState('');
-  useEffect(() => { api<Overview>('/api/admin/overview').then(setO).catch(e => setError(errorMessage(e))); }, []);
-  if (error) return <p className="live-error">{error}</p>;
-  if (!o) return <p className="muted" role="status">{tr('جارٍ تحميل نظرة عامة الإدارة…', 'Loading the admin overview…')}</p>;
+  const fetchOverview = useCallback(() => api<Overview>('/api/admin/overview'), []);
+  const ov = useAdminLoad(fetchOverview);
+  const o = ov.data;
+  if (!o) return <StateView r={ov} tr={tr} fmt={fmt} />;
   const lang = tr('ar', 'en') as Lang;
   const n = (x: number) => fmtNum(x, lang);
   const margin = o.usageLast30Days.billedMicroUsd - o.usageLast30Days.providerMicroUsd;
-  return <><div className="stat-grid four">
+  return <StateView r={ov} tr={tr} fmt={fmt}><p className="muted" role="status">{tr('البيانات حتى', 'As of')} {ov.updatedAt ? fmt(ov.updatedAt) : ''}</p><div className="stat-grid four">
     <div className="stat-card"><span>{tr('المستخدمون', 'Users')}</span><strong>{n(o.users.total)}</strong><small>+{n(o.users.last30Days)} {tr('خلال ٣٠ يومًا', '/ 30d')}</small></div>
     <div className="stat-card"><span>{tr('إيراد 30 يومًا', 'Revenue 30d')}</span><strong><bdi dir="ltr">${fmtNum(o.revenueLast30DaysMinor / 100, lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</bdi></strong></div>
     <div className="stat-card"><span>{tr('طلبات 30 يومًا', 'Requests 30d')}</span><strong>{n(o.usageLast30Days.requests)}</strong><small>{tr('هامش', 'margin')} {usd(margin, 4)}</small></div>
     <div className="stat-card"><span>{tr('أرصدة العملاء', 'Customer credits')}</span><strong>{usd(o.customerCreditsOutstandingMicroUsd)}</strong></div>
     <div className="stat-card"><span>{tr('مفاتيح فعّالة', 'Active keys')}</span><strong>{n(o.activeKeys)}</strong></div>
     <div className="stat-card"><span>{tr('تذاكر مفتوحة', 'Open tickets')}</span><strong>{n(o.openTickets)}</strong></div>
-  </div><div className="dash-panel"><h3>{tr('أحدث التسجيلات', 'Recent sign-ups')}</h3><div className="rows">{o.recentSignups.map(u => <div key={u.id}><span><b>{u.name || u.email}</b><small>{u.email} · {fmt(u.createdAt)}</small></span></div>)}</div></div></>;
+  </div><div className="dash-panel"><h3>{tr('أحدث التسجيلات', 'Recent sign-ups')}</h3><div className="rows">{o.recentSignups.length === 0 && <p className="muted">{tr('لا تسجيلات جديدة.', 'No recent sign-ups.')}</p>}{o.recentSignups.map(u => <div key={u.id}><span><b>{u.name || u.email}</b><small>{u.email} · {fmt(u.createdAt)}</small></span></div>)}</div></div></StateView>;
 }
 
 function UsersTab({ tr, fmt, onStepUp, isSuper }: P & { onStepUp: () => void; isSuper: boolean }) {
   const [q, setQ] = useState('');
-  const [users, setUsers] = useState<User[]>([]);
+
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [credit, setCredit] = useState<{ id: string; amount: string; note: string } | null>(null);
   const [promote, setPromote] = useState<{ id: string; email: string; role: string; reason: string; error: string } | null>(null);
   const [suspend, setSuspend] = useState<User | null>(null);
-  const load = useCallback(() => api<{ users: User[] }>(`/api/admin/users?q=${encodeURIComponent(q)}`).then(r => setUsers(r.users)).catch(e => setError(errorMessage(e))), [q]);
-  useEffect(() => { load(); }, [load]);
+  const fetchUsers = useCallback(() => api<{ users: User[] }>(`/api/admin/users?q=${encodeURIComponent(q)}`), [q]);
+  const ur = useAdminLoad(fetchUsers, d => d.users.length === 0);
+  const users = ur.data?.users ?? [];
+  const load = ur.reload;
   const sent = () => setNotice(tr('أُرسل الطلب. يجب أن يوافق عليه مدير آخر خلال ٢٤ ساعة. تجده في تبويب الموافقات.', 'Request sent. Another admin must approve it within 24 hours. See the Approvals tab.'));
   const patch = async (id: string, body: object) => { try { await api(`/api/admin/users/${id}`, { method: 'PATCH', body }); await load(); } catch (e) { setError(apiMsg(e, tr)); } };
   const isAdminLevel = (r: string) => r === 'admin' || r === 'super_admin';
   return <div className="dash-panel"><div className="panel-head"><h3>{tr('المستخدمون', 'Users')}</h3><input aria-label={tr('بحث بالبريد أو الاسم', 'Search email or name')} placeholder={tr('بحث بالبريد أو الاسم', 'Search email or name')} value={q} onChange={e => setQ(e.target.value)} /></div>
     {error && <p className="live-error" role="alert">{error}</p>}
     {notice && <p className="notice-ok" role="status">{notice}</p>}
-    <DataTable caption={tr('المستخدمون', 'Users')} heads={[tr('المستخدم', 'User'), tr('طريقة الدخول', 'Sign-in'), tr('حالة البريد', 'Email status'), tr('تاريخ الإنشاء', 'Created'), tr('الرصيد', 'Balance'), tr('إجراءات', 'Actions')]}>{users.map(u => <Fragment key={u.id}><tr><th scope="row"><b><bdi>{u.name || u.email}</bdi></b>{u.name && <><br /><small><bdi>{u.email}</bdi></small></>}</th><td>{u.provider}</td><td>{u.emailVerified ? tr('مؤكد', 'Verified') : tr('غير مؤكد', 'Unverified')}</td><td>{fmt(u.createdAt)}</td><td><bdi dir="ltr">{usd(u.balanceMicroUsd, 4)}</bdi></td><td>
+    <StateView r={ur} tr={tr} fmt={fmt} emptyText={tr('لا يوجد مستخدمون مطابقون.', 'No matching users.')}><DataTable caption={tr('المستخدمون', 'Users')} heads={[tr('المستخدم', 'User'), tr('طريقة الدخول', 'Sign-in'), tr('حالة البريد', 'Email status'), tr('تاريخ الإنشاء', 'Created'), tr('الرصيد', 'Balance'), tr('إجراءات', 'Actions')]}>{users.map(u => <Fragment key={u.id}><tr><th scope="row"><b><bdi>{u.name || u.email}</bdi></b>{u.name && <><br /><small><bdi>{u.email}</bdi></small></>}</th><td>{u.provider}</td><td>{u.emailVerified ? tr('مؤكد', 'Verified') : tr('غير مؤكد', 'Unverified')}</td><td>{fmt(u.createdAt)}</td><td><bdi dir="ltr">{usd(u.balanceMicroUsd, 4)}</bdi></td><td>
       <span className="row-actions">
         <select aria-label={tr('الدور', 'Role')} value={u.role} disabled={u.status === 'deleted' || (!isSuper && isAdminLevel(u.role))} onChange={e => { const role = e.target.value; if (isAdminLevel(role)) setPromote({ id: u.id, email: u.email, role, reason: '', error: '' }); else patch(u.id, { role }); }}><option>customer</option><option>support</option>{(isSuper || u.role === 'admin') && <option>admin</option>}{(isSuper || u.role === 'super_admin') && <option>super_admin</option>}</select>
         {u.status !== 'deleted' && <button className="pill-link" disabled={!isSuper && isAdminLevel(u.role)} onClick={() => setSuspend(u)}>{u.status === 'active' ? tr('فعّال', 'Active') : u.status === 'suspended' ? tr('موقوف', 'Suspended') : u.status}</button>}
         <button className="pill-link" onClick={() => setCredit({ id: u.id, amount: '', note: '' })}>{tr('رصيد', 'Credit')}</button></span></td></tr>
       {credit?.id === u.id && <tr><td colSpan={6}><form className="form-row" onSubmit={async e => { e.preventDefault(); try { await api(`/api/admin/users/${u.id}/credits`, { method: 'POST', body: { amountUsd: Number(credit.amount), note: credit.note, requestKey: crypto.randomUUID() } }); setCredit(null); setError(''); sent(); await load(); } catch (err) { if (err instanceof ApiError && (err.code === 'mfa_recent_required' || err.code === 'mfa_required')) onStepUp(); else setError(apiMsg(err, tr)); } }}>
-        <input type="number" step="0.01" required aria-label={tr('المبلغ بالدولار (موجب أو سالب)', 'Amount in USD (+/-)')} placeholder="USD (+/-)" value={credit.amount} onChange={e => setCredit({ ...credit, amount: e.target.value })} /><input required minLength={3} aria-label={tr('السبب', 'Reason')} placeholder={tr('السبب', 'Reason')} value={credit.note} onChange={e => setCredit({ ...credit, note: e.target.value })} /><button className="button-dark">{tr('طلب موافقة', 'Request approval')}</button><button type="button" className="link" aria-label={tr('إغلاق', 'Close')} onClick={() => setCredit(null)}>×</button></form></td></tr>}</Fragment>)}</DataTable>
+        <input type="number" step="0.01" required aria-label={tr('المبلغ بالدولار (موجب أو سالب)', 'Amount in USD (+/-)')} placeholder="USD (+/-)" value={credit.amount} onChange={e => setCredit({ ...credit, amount: e.target.value })} /><input required minLength={3} aria-label={tr('السبب', 'Reason')} placeholder={tr('السبب', 'Reason')} value={credit.note} onChange={e => setCredit({ ...credit, note: e.target.value })} /><button className="button-dark">{tr('طلب موافقة', 'Request approval')}</button><button type="button" className="link" aria-label={tr('إغلاق', 'Close')} onClick={() => setCredit(null)}>×</button></form></td></tr>}</Fragment>)}</DataTable></StateView>
     {promote && <Dialog title={<>{tr('طلب ترقية إلى ', 'Request promotion to ')}<bdi>{promote.role}</bdi></>} onClose={() => setPromote(null)}>
       <form className="auth-form" onSubmit={async e => { e.preventDefault(); try { await api(`/api/admin/users/${promote.id}`, { method: 'PATCH', body: { role: promote.role, reason: promote.reason.trim(), requestKey: crypto.randomUUID() } }); setPromote(null); setError(''); sent(); } catch (err) { setPromote({ ...promote, error: apiMsg(err, tr) }); } }}>
         <p><bdi>{promote.email}</bdi></p>
@@ -128,8 +130,6 @@ function UsersTab({ tr, fmt, onStepUp, isSuper }: P & { onStepUp: () => void; is
 }
 
 function ApprovalsTab({ tr, fmt, me, isSuper }: P & { me: string; isSuper: boolean }) {
-  const [items, setItems] = useState<Req[]>([]);
-  const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [open, setOpen] = useState<{ req: Req; action: 'approve' | 'reject' } | null>(null);
   // Typed reasons live here, not in the dialog, so a step-up (or closing with Esc) does not lose them (WCAG 3.3.7).
@@ -137,9 +137,11 @@ function ApprovalsTab({ tr, fmt, me, isSuper }: P & { me: string; isSuper: boole
   const [stepUp, setStepUp] = useState(false);
   const [dialogError, setDialogError] = useState('');
   const [busy, setBusy] = useState(false);
-  const load = useCallback(() => api<{ requests: Req[] }>('/api/admin/requests').then(r => setItems(r.requests)).catch(e => setError(errorMessage(e))), []);
-  useEffect(() => { load(); }, [load]);
-  const describe = (r: Req) => r.kind === 'flag_change' ? <>{tr('تشغيل الاستدلال المدفوع', 'Turn on paid inference')} (<bdi>{String(r.payload.flag)}</bdi>)</> : r.kind === 'credit_adjustment' ? <>{tr('رصيد ', 'Credit ')}<bdi>{usd((r.payload.amountUsd ?? 0) * 1e6)}</bdi>{tr(' إلى ', ' for ')}<bdi>{r.target.email}</bdi></> : <>{tr('ترقية ', 'Promote ')}<bdi>{r.target.email}</bdi>{tr(' إلى ', ' to ')}<bdi>{String(r.payload.role)}</bdi></>;
+  const fetchReqs = useCallback(() => api<{ requests: Req[] }>('/api/admin/requests'), []);
+  const rq = useAdminLoad(fetchReqs, d => d.requests.length === 0);
+  const items = rq.data?.requests ?? [];
+  const load = rq.reload;
+  const describe = (r: Req) => r.kind === 'flag_change' ? <>{tr('تشغيل الاستدلال المدفوع', 'Turn on paid inference')} (<bdi>{String(r.payload.flag)}</bdi>)</> : r.kind === 'credit_adjustment' ? <>{tr('رصيد ', 'Credit ')}<bdi>{r.payload.amountUsd == null ? '—' : usd(r.payload.amountUsd * 1e6)}</bdi>{tr(' إلى ', ' for ')}<bdi>{r.target.email}</bdi></> : <>{tr('ترقية ', 'Promote ')}<bdi>{r.target.email}</bdi>{tr(' إلى ', ' to ')}<bdi>{String(r.payload.role)}</bdi></>;
   const canApprove = (r: Req) => r.requestedBy.id !== me && r.target.id !== me && (r.kind !== 'role_change' || isSuper);
   const close = () => { setOpen(null); setStepUp(false); setDialogError(''); };
   const submit = async (e: React.FormEvent) => {
@@ -160,13 +162,12 @@ function ApprovalsTab({ tr, fmt, me, isSuper }: P & { me: string; isSuper: boole
   const title = open ? (open.action === 'approve' ? tr('الموافقة على الطلب', 'Approve request') : open.req.requestedBy.id === me ? tr('إلغاء طلبك', 'Cancel your request') : tr('رفض الطلب', 'Reject request')) : '';
   return <div className="dash-panel"><h3>{tr('طلبات تنتظر موافقة', 'Requests waiting for approval')}</h3>
     <p className="muted">{tr('كل تعديل رصيد وكل ترقية لمدير يحتاج موافقة شخص آخر. تنتهي الطلبات بعد ٢٤ ساعة.', 'Every credit change and every promotion to admin needs a second person. Requests expire after 24 hours.')}</p>
-    {error && <p className="live-error" role="alert">{error}</p>}
     {notice && <p className="notice-ok" role="status">{notice}</p>}
-    {items.length === 0 ? <p className="muted">—</p> : <DataTable caption={tr('طلبات تنتظر موافقة', 'Requests waiting for approval')} heads={[tr('الطلب', 'Request'), tr('طلب من', 'Requested by'), tr('تاريخ الطلب', 'Created'), tr('ينتهي', 'Expires'), tr('السبب', 'Reason'), tr('إجراءات', 'Actions')]}>{items.map(r => <tr key={r.id}><th scope="row"><b>{describe(r)}</b></th><td><bdi>{r.requestedBy.email}</bdi></td><td>{fmt(r.createdAt)}</td><td>{fmt(r.expiresAt)}</td><td>{r.reason}</td><td>
+    <StateView r={rq} tr={tr} fmt={fmt} emptyText={tr('لا توجد طلبات تنتظر موافقة.', 'No requests are waiting.')}><DataTable caption={tr('طلبات تنتظر موافقة', 'Requests waiting for approval')} heads={[tr('الطلب', 'Request'), tr('طلب من', 'Requested by'), tr('تاريخ الطلب', 'Created'), tr('ينتهي', 'Expires'), tr('السبب', 'Reason'), tr('إجراءات', 'Actions')]}>{items.map(r => <tr key={r.id}><th scope="row"><b>{describe(r)}</b></th><td><bdi>{r.requestedBy.email}</bdi></td><td>{fmt(r.createdAt)}</td><td>{fmt(r.expiresAt)}</td><td>{r.reason}</td><td>
       <span className="row-actions">
         {canApprove(r) && <button className="pill-link" onClick={() => setOpen({ req: r, action: 'approve' })}>{tr('موافقة', 'Approve')}</button>}
         {(canApprove(r) || r.requestedBy.id === me || isSuper) && <button className="pill-link" onClick={() => setOpen({ req: r, action: 'reject' })}>{r.requestedBy.id === me ? tr('إلغاء الطلب', 'Cancel request') : tr('رفض', 'Reject')}</button>}
-      </span></td></tr>)}</DataTable>}
+      </span></td></tr>)}</DataTable></StateView>
     {open && <Dialog title={title} onClose={close}>
       {stepUp ? <MfaPanel tr={tr} reason={tr('للموافقة على تعديل رصيد أدخل رمزًا جديدًا (صالح ١٥ دقيقة). ما كتبته محفوظ.', 'To approve a credit change, enter a fresh code (valid for 15 minutes). What you typed is kept.')} onVerified={() => setStepUp(false)} />
       : <form className="auth-form" onSubmit={submit}>
@@ -180,12 +181,14 @@ function ApprovalsTab({ tr, fmt, me, isSuper }: P & { me: string; isSuper: boole
 
 function TicketsTab({ tr, fmt }: P) {
   const [status, setStatus] = useState('open');
-  const [tickets, setTickets] = useState<Ticket[]>([]);
+
   const [open, setOpen] = useState<{ ticket: Ticket; messages: Msg[] } | null>(null);
   const [reply, setReply] = useState('');
   const [error, setError] = useState('');
-  const load = useCallback(() => api<{ tickets: Ticket[] }>(`/api/admin/tickets${status ? `?status=${status}` : ''}`).then(r => setTickets(r.tickets)).catch(e => setError(errorMessage(e))), [status]);
-  useEffect(() => { load(); }, [load]);
+  const fetchTickets = useCallback(() => api<{ tickets: Ticket[] }>(`/api/admin/tickets${status ? `?status=${status}` : ''}`), [status]);
+  const tk = useAdminLoad(fetchTickets, d => d.tickets.length === 0);
+  const tickets = tk.data?.tickets ?? [];
+  const load = tk.reload;
   const show = (id: string) => api<{ ticket: Ticket; messages: Msg[] }>(`/api/admin/tickets/${id}`).then(setOpen).catch(e => setError(errorMessage(e)));
   const update = async (body: object) => { if (!open) return; try { await api(`/api/admin/tickets/${open.ticket.id}`, { method: 'PATCH', body }); await show(open.ticket.id); await load(); } catch (e) { setError(errorMessage(e)); } };
   return <div className="dash-panel">{error && <p className="live-error">{error}</p>}
@@ -194,56 +197,60 @@ function TicketsTab({ tr, fmt }: P) {
       <div className="thread">{open.messages.map(m => <div key={m.id} className={m.authorRole === 'staff' ? 'staff' : ''}><small>{m.authorName} · {fmt(m.createdAt)}</small><p>{m.body}</p></div>)}</div>
       <form className="auth-form" onSubmit={async e => { e.preventDefault(); try { await api(`/api/admin/tickets/${open.ticket.id}`, { method: 'POST', body: { body: reply } }); setReply(''); await show(open.ticket.id); await load(); } catch (err) { setError(errorMessage(err)); } }}><textarea required minLength={2} maxLength={4000} value={reply} onChange={e => setReply(e.target.value)} placeholder={tr('رد فريق الدعم…', 'Staff reply…')} /><button className="button-primary">{tr('إرسال الرد', 'Send reply')}</button></form></div>
     : <><div className="panel-head"><h3>{tr('التذاكر', 'Tickets')}</h3><select value={status} onChange={e => setStatus(e.target.value)}><option value="">{tr('الكل', 'All')}</option>{['open', 'pending', 'resolved', 'closed'].map(s => <option key={s}>{s}</option>)}</select></div>
-      {tickets.length === 0 ? <p className="muted">—</p> : <div className="rows">{tickets.map(t => <div key={t.id}><span><b>{t.subject}</b><small>{t.email} · {t.priority} · {fmt(t.updatedAt ?? t.createdAt)}</small></span><button className="pill-link" onClick={() => show(t.id)}>{t.status}</button></div>)}</div>}</>}</div>;
+      <StateView r={tk} tr={tr} fmt={fmt} emptyText={tr('لا توجد تذاكر بهذه الحالة.', 'No tickets with this status.')}><div className="rows">{tickets.map(t => <div key={t.id}><span><b>{t.subject}</b><small>{t.email} · {t.priority} · {fmt(t.updatedAt ?? t.createdAt)}</small></span><button className="pill-link" onClick={() => show(t.id)}>{t.status}</button></div>)}</div></StateView></>}</div>;
 }
 
 function ModelsTab({ tr, fmt }: P) {
-  const [data, setData] = useState<{ defaultMarkupPercent: number; configs: ModelCfg[] } | null>(null);
+
   const [form, setForm] = useState({ modelId: '', enabled: true, markup: '', note: '' });
   const [error, setError] = useState('');
-  const load = useCallback(() => api<{ defaultMarkupPercent: number; configs: ModelCfg[] }>('/api/admin/models').then(setData).catch(e => setError(errorMessage(e))), []);
-  useEffect(() => { load(); }, [load]);
+  const fetchModels = useCallback(() => api<{ defaultMarkupPercent: number; configs: ModelCfg[] }>('/api/admin/models'), []);
+  const md = useAdminLoad(fetchModels, d => d.configs.length === 0);
+  const data = md.data;
+  const load = md.reload;
   const save = async (body: { modelId: string; enabled: boolean; markupPercent: number | null; note: string | null }) => { try { await api('/api/admin/models', { method: 'PUT', body }); await load(); } catch (e) { setError(apiMsg(e, tr)); } };
-  return <div className="dash-panel"><h3>{tr('النماذج والتسعير', 'Models & pricing')}</h3><p className="muted">{tr('الهامش الافتراضي', 'Default markup')}: {data?.defaultMarkupPercent ?? '…'}% ({tr('يُضبط بالمتغير', 'set via')} <code dir="ltr">DEFAULT_MARKUP_PERCENT</code>)</p>{error && <p className="live-error">{error}</p>}
+  return <div className="dash-panel"><h3>{tr('النماذج والتسعير', 'Models & pricing')}</h3>{data && <p className="muted">{tr('الهامش الافتراضي', 'Default markup')}: {data.defaultMarkupPercent}% ({tr('يُضبط بالمتغير', 'set via')} <code dir="ltr">DEFAULT_MARKUP_PERCENT</code>)</p>}{error && <p className="live-error">{error}</p>}
     <form className="form-row" onSubmit={e => { e.preventDefault(); save({ modelId: form.modelId.trim(), enabled: form.enabled, markupPercent: form.markup === '' ? null : Number(form.markup), note: form.note || null }); setForm({ modelId: '', enabled: true, markup: '', note: '' }); }}>
       <input required placeholder="provider/model-id" value={form.modelId} onChange={e => setForm({ ...form, modelId: e.target.value })} /><input type="number" min={0} max={500} placeholder={tr('هامش %', 'Markup %')} value={form.markup} onChange={e => setForm({ ...form, markup: e.target.value })} /><label className="chk"><input type="checkbox" checked={form.enabled} onChange={e => setForm({ ...form, enabled: e.target.checked })} />{tr('مفعّل', 'Enabled')}</label><input placeholder={tr('ملاحظة', 'Note')} value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} /><button className="button-dark">{tr('حفظ', 'Save')}</button></form>
-    <div className="rows">{data?.configs.map(c => <div key={c.modelId}><span><b><bdi dir="ltr">{c.modelId}</bdi></b><small>{c.markupPercent ?? tr('افتراضي', 'default')}% · {c.note || ''} · {fmt(c.updatedAt)}</small></span><button className="pill-link" onClick={() => save({ modelId: c.modelId, enabled: !c.enabled, markupPercent: c.markupPercent, note: c.note })}>{c.enabled ? tr('مفعّل', 'enabled') : tr('معطّل', 'disabled')}</button></div>)}</div></div>;
+    <StateView r={md} tr={tr} fmt={fmt} emptyText={tr('لا توجد إعدادات نماذج بعد.', 'No model settings yet.')}><div className="rows">{data?.configs.map(c => <div key={c.modelId}><span><b><bdi dir="ltr">{c.modelId}</bdi></b><small>{c.markupPercent ?? tr('افتراضي', 'default')}% · {c.note || ''} · {fmt(c.updatedAt)}</small></span><button className="pill-link" onClick={() => save({ modelId: c.modelId, enabled: !c.enabled, markupPercent: c.markupPercent, note: c.note })}>{c.enabled ? tr('مفعّل', 'enabled') : tr('معطّل', 'disabled')}</button></div>)}</div></StateView></div>;
 }
 
 function IncidentsTab({ tr, fmt, canEdit }: P & { canEdit: boolean }) {
-  const [items, setItems] = useState<Incident[]>([]);
+
   const [form, setForm] = useState({ title: '', body: '', severity: 'minor' });
   const [error, setError] = useState('');
-  const load = useCallback(() => api<{ incidents: Incident[] }>('/api/admin/incidents').then(r => setItems(r.incidents)).catch(e => setError(errorMessage(e))), []);
-  useEffect(() => { load(); }, [load]);
+  const fetchIncidents = useCallback(() => api<{ incidents: Incident[] }>('/api/admin/incidents'), []);
+  const inc = useAdminLoad(fetchIncidents, d => d.incidents.length === 0);
+  const items = inc.data?.incidents ?? [];
+  const load = inc.reload;
   return <div className="dash-panel"><h3>{tr('الحوادث', 'Incidents')}</h3>{error && <p className="live-error">{error}</p>}
     {canEdit && <form className="auth-form" onSubmit={async e => { e.preventDefault(); try { await api('/api/admin/incidents', { method: 'POST', body: form }); setForm({ title: '', body: '', severity: 'minor' }); await load(); } catch (err) { setError(errorMessage(err)); } }}>
       <input required minLength={3} placeholder={tr('العنوان', 'Title')} value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} /><textarea required minLength={3} placeholder={tr('التفاصيل', 'Details')} value={form.body} onChange={e => setForm({ ...form, body: e.target.value })} /><select value={form.severity} onChange={e => setForm({ ...form, severity: e.target.value })}><option>minor</option><option>major</option><option>critical</option></select><button className="button-dark">{tr('نشر حادثة', 'Publish incident')}</button></form>}
-    <div className="rows">{items.map(i => <div key={i.id}><span><b>{i.title}</b><small>{i.severity} · {fmt(i.createdAt)} · {i.body}</small></span>{canEdit ? <select value={i.status} onChange={async e => { try { await api('/api/admin/incidents', { method: 'PATCH', body: { id: i.id, status: e.target.value } }); await load(); } catch (err) { setError(errorMessage(err)); } }}>{['investigating', 'identified', 'monitoring', 'resolved'].map(s => <option key={s}>{s}</option>)}</select> : <span className="role-pill">{i.status}</span>}</div>)}</div></div>;
+    <StateView r={inc} tr={tr} fmt={fmt} emptyText={tr('لا توجد حوادث.', 'No incidents.')}><div className="rows">{items.map(i => <div key={i.id}><span><b>{i.title}</b><small>{i.severity} · {fmt(i.createdAt)} · {i.body}</small></span>{canEdit ? <select value={i.status} onChange={async e => { try { await api('/api/admin/incidents', { method: 'PATCH', body: { id: i.id, status: e.target.value } }); await load(); } catch (err) { setError(errorMessage(err)); } }}>{['investigating', 'identified', 'monitoring', 'resolved'].map(s => <option key={s}>{s}</option>)}</select> : <span className="role-pill">{i.status}</span>}</div>)}</div></StateView></div>;
 }
 
 function AuditTab({ tr, fmt }: P) {
   const empty = { actor: '', action: '', target: '', result: '', from: '', to: '' };
   const [form, setForm] = useState(empty);
-  const [events, setEvents] = useState<AuditEvent[]>([]);
-  const [error, setError] = useState('');
-  // true until the first load ends, so "No matching entries" and "Results: 0" never show early.
-  const [busy, setBusy] = useState(true);
+  // Filters in use. Changing them (Apply / Clear) starts a new load. Loading, error and stale states come from useAdminLoad.
+  const [applied, setApplied] = useState(empty);
   const resultText = (r: AuditEvent['result']) => (r === 'denied' ? tr('مرفوض', 'Denied') : r === 'failed' ? tr('فشل', 'Failed') : r === 'success' ? tr('نجح', 'Success') : tr('قديم', 'Legacy'));
-  const load = useCallback(async (f: typeof empty) => {
+  const fetchAudit = useCallback(() => {
+    const f = applied;
     const qs = new URLSearchParams({ limit: '100' });
     for (const k of ['actor', 'action', 'target', 'result'] as const) if (f[k].trim()) qs.set(k, f[k].trim());
     // Dates are the viewer's local days: from 00:00 to 23:59:59.999 of the chosen days.
     if (f.from) qs.set('from', String(new Date(`${f.from}T00:00:00`).getTime()));
     if (f.to) qs.set('to', String(new Date(`${f.to}T23:59:59.999`).getTime()));
-    setBusy(true);
-    try { setEvents((await api<{ events: AuditEvent[] }>(`/api/admin/audit?${qs}`)).events); setError(''); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
-  }, []);
-  useEffect(() => { api<{ events: AuditEvent[] }>('/api/admin/audit?limit=100').then(r => setEvents(r.events)).catch(e => setError(errorMessage(e))).finally(() => setBusy(false)); }, []);
+    return api<{ events: AuditEvent[] }>(`/api/admin/audit?${qs}`);
+  }, [applied]);
+  const au = useAdminLoad(fetchAudit, d => d.events.length === 0);
+  const events = au.data?.events ?? [];
+  const busy = au.loading;
   const field = (id: string, label: string, el: React.ReactNode) => <label htmlFor={id} style={{ display: 'grid', gap: 4 }}>{label}{el}</label>;
   const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
   return <div className="dash-panel"><h3>{tr('سجل التدقيق', 'Audit log')}</h3>
-    <form className="auth-form" role="search" aria-label={tr('تصفية سجل التدقيق', 'Filter the audit log')} onSubmit={e => { e.preventDefault(); load(form); }}>
+    <form className="auth-form" role="search" aria-label={tr('تصفية سجل التدقيق', 'Filter the audit log')} onSubmit={e => { e.preventDefault(); setApplied(form); }}>
       {field('au-actor', tr('المنفِّذ (المعرّف أو البريد)', 'Actor (id or e-mail)'), <input id="au-actor" value={form.actor} onChange={set('actor')} maxLength={120} />)}
       {field('au-action', tr('الإجراء (جزء من الاسم)', 'Action (part of the name)'), <input id="au-action" value={form.action} onChange={set('action')} maxLength={120} />)}
       {field('au-target', tr('الهدف (المعرّف أو النوع)', 'Target (id or type)'), <input id="au-target" value={form.target} onChange={set('target')} maxLength={120} />)}
@@ -251,14 +258,12 @@ function AuditTab({ tr, fmt }: P) {
       {field('au-from', tr('من تاريخ', 'From date'), <input id="au-from" type="date" value={form.from} onChange={set('from')} />)}
       {field('au-to', tr('إلى تاريخ', 'To date'), <input id="au-to" type="date" value={form.to} onChange={set('to')} />)}
       <button className="button-dark" disabled={busy}>{busy ? tr('جارٍ التحميل…', 'Loading…') : tr('تطبيق', 'Apply')}</button>
-      <button type="button" disabled={busy} onClick={() => { setForm(empty); load(empty); }}>{tr('مسح التصفية', 'Clear filters')}</button>
+      <button type="button" disabled={busy} onClick={() => { setForm(empty); setApplied(empty); }}>{tr('مسح التصفية', 'Clear filters')}</button>
     </form>
     <p className="muted">{tr('الأوقات بتوقيت جهازك.', 'Times are in your local time.')}</p>
-    {error && <p className="live-error" role="alert">{error}</p>}
-    <p role="status" className="muted">{busy ? tr('جارٍ التحميل…', 'Loading…') : tr(`عدد النتائج: ${fmtNum(events.length, 'ar')}`, `Results: ${fmtNum(events.length, 'en')}`)}</p>
-    {events.length > 0 && <DataTable caption={tr('سجل التدقيق', 'Audit log')} heads={[tr('الإجراء', 'Action'), tr('النتيجة', 'Result'), tr('الوقت', 'Time'), tr('المنفِّذ', 'Actor'), tr('الهدف', 'Target'), 'IP', tr('السبب', 'Reason'), tr('التغيير', 'Change')]}>{events.map(e => <tr key={e.id}><th scope="row"><b><bdi dir="ltr">{e.action}</bdi></b></th><td><span className="role-pill">{resultText(e.result)}</span></td>
+    <p role="status" className="muted">{au.data && !busy ? tr(`عدد النتائج: ${fmtNum(events.length, 'ar')}`, `Results: ${fmtNum(events.length, 'en')}`) : ''}</p>
+    <StateView r={au} tr={tr} fmt={fmt} emptyText={tr('لا توجد سجلات مطابقة.', 'No matching entries.')}><DataTable caption={tr('سجل التدقيق', 'Audit log')} heads={[tr('الإجراء', 'Action'), tr('النتيجة', 'Result'), tr('الوقت', 'Time'), tr('المنفِّذ', 'Actor'), tr('الهدف', 'Target'), 'IP', tr('السبب', 'Reason'), tr('التغيير', 'Change')]}>{events.map(e => <tr key={e.id}><th scope="row"><b><bdi dir="ltr">{e.action}</bdi></b></th><td><span className="role-pill">{resultText(e.result)}</span></td>
       <td>{fmt(e.createdAt)}</td><td><bdi>{e.actorEmail ?? e.actorId ?? '—'}</bdi>{e.actorRole ? <> (<bdi>{e.actorRole}</bdi>)</> : ''}</td><td><bdi>{e.targetType ?? '—'}:{e.targetId ?? '—'}</bdi></td><td>{e.ip ? <bdi>{e.ip}</bdi> : '—'}</td>
       <td>{e.reason ?? '—'}</td>
-      <td>{(e.before != null || e.after != null) ? <small dir="ltr" style={{ overflowWrap: 'anywhere' }}>{tr('قبل', 'Before')}: {JSON.stringify(e.before)} · {tr('بعد', 'After')}: {JSON.stringify(e.after)}</small> : '—'}</td></tr>)}</DataTable>}
-      {!events.length && !busy && !error && <p className="muted">{tr('لا توجد سجلات مطابقة.', 'No matching entries.')}</p>}</div>;
+      <td>{(e.before != null || e.after != null) ? <small dir="ltr" style={{ overflowWrap: 'anywhere' }}>{tr('قبل', 'Before')}: {JSON.stringify(e.before)} · {tr('بعد', 'After')}: {JSON.stringify(e.after)}</small> : '—'}</td></tr>)}</DataTable></StateView></div>;
 }
