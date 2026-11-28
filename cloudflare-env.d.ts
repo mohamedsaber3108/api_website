@@ -33,5 +33,7 @@ declare namespace Cloudflare {
     MFA_ENCRYPTION_KEY?: string;
     /** Signup bonus in USD for new accounts. Default 0. */
     SIGNUP_BONUS_USD?: string;
+    /** Kill switch for the admin AI tools (docs/ADMIN_AI_CONTRACT.json). Off unless exactly "true"; off answers 503 ai_disabled. */
+    ADMIN_AI_ENABLED?: string;
   }
 }
