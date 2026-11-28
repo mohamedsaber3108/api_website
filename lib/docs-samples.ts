@@ -184,6 +184,8 @@ export const ERROR_CODES: readonly ErrorDoc[] = [
   { status: 502, code: 'upstream_unreachable', endpoints: ['chat'], en: 'The model provider could not be reached. You are not charged.', ar: 'تعذّر الوصول إلى مزوّد النموذج. لا يُخصم منك شيء.' },
   { status: 503, code: 'service_not_activated', endpoints: ['chat'], en: 'Paid inference is not switched on for this deployment. The Retry-After header says when to look again.', ar: 'الاستدلال المدفوع غير مفعّل في هذا النشر.' },
   { status: 504, code: 'upstream_unreachable', endpoints: ['chat'], en: 'The model provider timed out. You are not charged.', ar: 'انتهت مهلة مزوّد النموذج. لا يُخصم منك شيء.' },
+  // Fallback: gatewayErrorResponse uses `e.code ?? 'error'` for an error that carries no code. The status is that error's own; 500 is listed as the usual one.
+  { status: 500, code: 'error', endpoints: KEYED, en: 'An error that carries no code of its own answers with this code. The status is the status of that error.', ar: 'الخطأ الذي لا يحمل رمزاً خاصاً به يصل بهذا الرمز. الحالة هي حالة ذلك الخطأ نفسه.' },
 ];
 
 export type ErrorNote = { id: string; en: string; ar: string; codes?: readonly string[] };
@@ -191,7 +193,7 @@ export type ErrorNote = { id: string; en: string; ar: string; codes?: readonly s
 /** FU-23: rules that are not one status and code pair. Arabic text has no Latin letters; code names go in `codes`. */
 export const ERROR_NOTES: readonly ErrorNote[] = [
   { id: 'passthrough', en: 'A client error from the model provider (400, 403, 404, 413, 422 or another 4xx) comes back with the same status and this code. Provider 429 becomes provider_rate_limited. Provider 401, 402 and 5xx become 502.', ar: 'خطأ الطلب القادم من مزوّد النموذج يصلك بالحالة نفسها مع هذا الرمز. الحالة ٤٢٩ من المزوّد تصبح رمزاً آخر، والحالات ٤٠١ و٤٠٢ وكل حالة ٥٠٠ فما فوق تصبح ٥٠٢.', codes: ['upstream_error', 'provider_rate_limited'] },
-  { id: 'fallback', en: 'An error that carries no code of its own answers with this code.', ar: 'الخطأ الذي لا يحمل رمزاً خاصاً به يصل بهذا الرمز.', codes: ['error'] },
+  { id: 'fallback', en: 'The fallback code is listed in the table above.', ar: 'الرمز الاحتياطي مذكور في الجدول أعلاه.', codes: ['error'] },
   { id: 'fields-402', en: 'A 402 body adds number fields next to code. Amounts are micro-USD (1 USD = 1,000,000). limit_is_key is 1 or 0.', ar: 'جسم الخطأ ٤٠٢ يضيف حقولاً رقمية بجانب الرمز. المبالغ بالميكرو دولار، والدولار الواحد يساوي مليوناً.', codes: ['need_micro_usd', 'available_micro_usd', 'limit_micro_usd', 'used_micro_usd', 'limit_is_key'] },
 ];
 
