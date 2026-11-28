@@ -1,5 +1,4 @@
 'use client';
-import { useSyncExternalStore } from 'react';
 import { FileText } from 'lucide-react';
 import { LEGAL_HISTORY, LEGAL_VERSIONS, findLegalVersion } from '../lib/legal-versions';
 
@@ -118,14 +117,7 @@ export function legalTitle(page: LegalPage, lang: Lang) {
   return docs[page][lang].title;
 }
 
-/** The ?v= version id of the address bar; read on the client only, so the server render never differs. */
-function readVersionParam() {
-  return new URLSearchParams(window.location.search).get('v');
-}
-function subscribeUrl(onChange: () => void) {
-  window.addEventListener('popstate', onChange);
-  return () => window.removeEventListener('popstate', onChange);
-}
+// The ?v= version id comes from the route state (app/wasl-app.tsx), which owns the one popstate listener.
 
 /** Full text of each superseded version: page -> version id -> language. Empty until a second version is published. */
 export const LEGAL_ARCHIVE: Partial<Record<LegalPage, Record<string, Record<Lang, Doc>>>> = {};
@@ -136,9 +128,9 @@ export function legalDoc(page: LegalPage, version: string, lang: Lang): Doc | nu
   return LEGAL_ARCHIVE[page]?.[version]?.[lang] ?? null;
 }
 
-export default function Legal({ page, lang, go }: { page: LegalPage; lang: Lang; go: (p: LegalPage) => void }) {
+export default function Legal({ page, lang, go, version }: { page: LegalPage; lang: Lang; go: (p: LegalPage) => void; version: string | null }) {
   const ar = lang === 'ar';
-  const v = useSyncExternalStore(subscribeUrl, readVersionParam, () => null);
+  const v = version;
   const current = LEGAL_VERSIONS[page];
   const archived = v && v !== current.version ? legalDoc(page, v, lang) : null;
   const unavailable = !!v && v !== current.version && !archived;

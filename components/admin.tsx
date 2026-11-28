@@ -24,7 +24,7 @@ type AuditEvent = { id: string; seq: number | null; actorId: string | null; acto
 type Req = { id: string; kind: 'credit_adjustment' | 'role_change' | 'flag_change'; status: string; payload: { amountUsd?: number; note?: string; role?: string; from?: string; flag?: string }; reason: string; target: { id: string; email: string | null }; requestedBy: { id: string; email: string | null }; createdAt: number; expiresAt: number };
 type ModelCfg = { modelId: string; enabled: boolean; markupPercent: number | null; note: string | null; updatedAt: number };
 
-export default function AdminConsole({ lang, session, path, onNavigate }: { lang: 'ar' | 'en'; session: SessionInfo; path: string; onNavigate: (path: string) => void }) {
+export default function AdminConsole({ lang, session, path, onNavigate }: { lang: 'ar' | 'en'; session: SessionInfo; path: string; onNavigate: (path: string, replace?: boolean) => void }) {
   const ar = lang === 'ar';
   const tr = (a: string, e: string) => (ar ? a : e);
   const isSuper = session.user?.role === 'super_admin';
@@ -34,7 +34,7 @@ export default function AdminConsole({ lang, session, path, onNavigate }: { lang
   const tab: Tab = resolveSection(path, session.user?.role) ?? 'overview';
   const prod = session.environment === 'production';
   // A forbidden or unknown /admin/<x> shows another section: correct the address bar without adding a history entry.
-  useEffect(() => { const want = pathForSection(tab); if (path !== want) window.history.replaceState({}, '', want); }, [path, tab]);
+  useEffect(() => { const want = pathForSection(tab); if (path !== want) onNavigate(want, true); }, [path, tab, onNavigate]);
   // All staff (support too, SEC-3b) must pass MFA before any admin data loads.
   const [mfa, setMfa] = useState<'checking' | 'ok' | 'need'>('checking');
   const [mfaReason, setMfaReason] = useState('');
