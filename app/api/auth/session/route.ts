@@ -2,7 +2,8 @@ import { eq } from 'drizzle-orm';
 import { getDb } from '../../../../db';
 import { accounts, sessions } from '../../../../db/schema';
 import { getPrincipal, publicUser, requireUser } from '../../../../lib/server/auth';
-import { features, STAFF_IDLE_MS } from '../../../../lib/server/config';
+import { features, isProduction, STAFF_IDLE_MS } from '../../../../lib/server/config';
+import { isStaffRole } from '../../../../lib/admin-nav';
 import { TERMS_VERSION, termsUpdateRequired } from '../../../../lib/legal-versions';
 import { inferenceEnabled } from '../../../../lib/server/flags';
 import { handle, json, requireSameOrigin } from '../../../../lib/server/http';
@@ -21,8 +22,11 @@ export const GET = handle(async request => {
     const [a] = await getDb().select({ v: accounts.termsVersion }).from(accounts).where(eq(accounts.userId, p.userId)).limit(1);
     terms = { termsUpdateRequired: termsUpdateRequired(a?.v), termsNeverAccepted: !a?.v, currentTermsVersion: TERMS_VERSION };
   }
+  const user = p ? publicUser(p) : null;
   return json({
-    user: p ? publicUser(p) : null,
+    user,
+    // Staff only (AD-01): the admin bar shows which environment this is. Customers never get it.
+    ...(isStaffRole(user?.role) ? { environment: isProduction() ? 'production' : 'development' } : {}),
     ...(terms ?? {}),
     features: { inference: await inferenceEnabled(), billing: features.billing(), email: features.email(), chatgpt: features.chatgptIdentity() },
     ...(p?.sessionEnds ? { sessionLimits: { ...p.sessionEnds, now: Date.now() } } : {}),

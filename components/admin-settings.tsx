@@ -1,8 +1,9 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { api, ApiError, errorMessage } from '../lib/client-api';
 import Dialog from './dialog';
 import MfaPanel from './mfa';
+import StateView, { useAdminLoad } from './ui/state-view';
 
 type Flag = { key: string; envOn: boolean; keyPresent: boolean; dbEnabled: boolean | null; effective: boolean; pending: { id: string; requestedBy: string | null; createdAt: number; expiresAt: number } | null };
 type Tr = (a: string, e: string) => string;
@@ -17,8 +18,7 @@ function msg(e: unknown, tr: Tr): string {
 
 /** Settings tab: feature flags. Turning off is immediate; turning on becomes a request for a second admin. */
 export default function SettingsTab({ tr, fmt }: { tr: Tr; fmt: (t: number) => string }) {
-  const [flags, setFlags] = useState<Flag[]>([]);
-  const [error, setError] = useState('');
+
   const [notice, setNotice] = useState('');
   const [open, setOpen] = useState<{ flag: Flag; enable: boolean } | null>(null);
   // The reason lives here so a step-up (or Esc) does not lose it (WCAG 3.3.7).
@@ -26,8 +26,10 @@ export default function SettingsTab({ tr, fmt }: { tr: Tr; fmt: (t: number) => s
   const [dialogError, setDialogError] = useState('');
   const [stepUp, setStepUp] = useState(false);
   const [busy, setBusy] = useState(false);
-  const load = useCallback(() => api<{ flags: Flag[] }>('/api/admin/settings').then(r => { setFlags(r.flags); setError(''); }).catch(e => setError(errorMessage(e))), []);
-  useEffect(() => { load(); }, [load]);
+  const fetchFlags = useCallback(() => api<{ flags: Flag[] }>('/api/admin/settings'), []);
+  const fl = useAdminLoad(fetchFlags, d => d.flags.length === 0);
+  const flags = fl.data?.flags ?? [];
+  const load = fl.reload;
   const yes = (v: boolean) => (v ? tr('نعم', 'Yes') : tr('لا', 'No'));
   const close = () => { setOpen(null); setStepUp(false); setDialogError(''); };
   const submit = async (e: React.FormEvent) => {
@@ -45,9 +47,8 @@ export default function SettingsTab({ tr, fmt }: { tr: Tr; fmt: (t: number) => s
   };
   return <div className="dash-panel"><h3>{tr('الإعدادات', 'Settings')}</h3>
     <p className="muted">{tr('الإيقاف فوري. التشغيل يحتاج موافقة مدير آخر. كل تغيير يُسجَّل.', 'Turning off is immediate. Turning on needs a second admin. Every change is logged.')}</p>
-    {error && <p className="live-error" role="alert">{error}</p>}
     {notice && <p className="notice-ok" role="status">{notice}</p>}
-    <div className="rows">{flags.map(f => {
+    <StateView r={fl} tr={tr} fmt={fmt} emptyText={tr('لا توجد إعدادات.', 'No settings.')}><div className="rows">{flags.map(f => {
       const on = f.dbEnabled === true;
       const label = f.key === 'inference' ? tr('الاستدلال المدفوع (إيقاف طارئ)', 'Paid inference (emergency stop)') : f.key;
       const labelId = `flag-${f.key}`;
@@ -57,7 +58,7 @@ export default function SettingsTab({ tr, fmt }: { tr: Tr; fmt: (t: number) => s
         {f.pending && <small>{tr('طلب تشغيل ينتظر موافقة من', 'Turn-on request waiting, made by')} <bdi>{f.pending.requestedBy}</bdi> · {tr('ينتهي', 'expires')} {fmt(f.pending.expiresAt)}</small>}
       </span>
       <span className="row-actions"><button type="button" role="switch" aria-checked={on} aria-labelledby={labelId} className="pill-link" disabled={!on && !!f.pending} onClick={() => { setReason(''); setOpen({ flag: f, enable: !on }); }}>{on ? tr('مفعّل: اضغط للإيقاف', 'On: press to turn off') : f.pending ? tr('بانتظار الموافقة', 'Waiting for approval') : tr('متوقف: اضغط لطلب التشغيل', 'Off: press to request turn-on')}</button></span></div>;
-    })}</div>
+    })}</div></StateView>
     {open && <Dialog title={open.enable ? tr('طلب تشغيل الاستدلال المدفوع', 'Request: turn on paid inference') : tr('إيقاف الاستدلال المدفوع الآن', 'Turn off paid inference now')} onClose={close}>
       {stepUp ? <MfaPanel tr={tr} reason={tr('أدخل رمزًا جديدًا ثم أعد المحاولة. ما كتبته محفوظ.', 'Enter a fresh code, then try again. What you typed is kept.')} onVerified={() => setStepUp(false)} />
       : <form className="auth-form" onSubmit={submit}>

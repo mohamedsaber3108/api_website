@@ -6,11 +6,12 @@ import { inferenceOffMessage } from '../lib/checkout-error';
 import SpendLimits from './spend-limits';
 import ConfirmDialog from './confirm-dialog';
 import { onTabListKeyDown } from '../lib/tabs';
+import type { DashboardTab } from '../lib/route-state';
 import DataTable from './data-table';
 import { fmtNum, fmtAmount } from '../lib/format';
 
 type Lang = 'ar' | 'en';
-type Tab = 'overview' | 'keys' | 'usage' | 'billing' | 'support' | 'settings';
+type Tab = DashboardTab;
 type Key = { id: string; name: string; prefix: string; scopes: string; createdAt: number; lastUsedAt: number | null; expiresAt: number | null; rateLimitPerMin: number };
 type UsageRow = { id: string; model: string; inputTokens: number; outputTokens: number; costMicroUsd: number; createdAt: number; status: string; source: string };
 type Account = { account: { email: string; name: string; role: string; provider: string; emailVerified: boolean; preferences: Record<string, string> }; balanceMicroUsd: number; heldMicroUsd: number; availableMicroUsd: number; month: { requests: number; costMicroUsd: number; tokens: number }; keys: Key[]; usage: UsageRow[]; service: { inference: boolean; checkout: boolean } };
@@ -33,15 +34,14 @@ function Bars({ data, label }: { data: { day: string; value: number }[]; label: 
   return <div className="bars" role="img" aria-label={label}>{data.map(d => <div key={d.day} title={`${d.day}: ${d.value}`}><span style={{ height: `${Math.max(3, (d.value / max) * 100)}%` }} /><small>{d.day.slice(5)}</small></div>)}{data.length === 0 && <p className="muted">—</p>}</div>;
 }
 
-export default function Dashboard({ lang, session, refreshSession, go }: { lang: Lang; session: SessionInfo; refreshSession: () => Promise<void> | void; go: (p: string) => void }) {
+export default function Dashboard({ lang, session, refreshSession, go, tab: tabProp, onTab }: { lang: Lang; session: SessionInfo; refreshSession: () => Promise<void> | void; go: (p: string) => void; tab: string | null; onTab: (t: Tab) => void }) {
   const ar = lang === 'ar';
   const tr = (a: string, e: string) => (ar ? a : e);
   const user = session.user!;
   const locale = ar ? 'ar-EG' : 'en-US';
-  const [tab, setTab] = useState<Tab>(() => {
-    const q = typeof window === 'undefined' ? null : new URLSearchParams(location.search).get('tab');
-    return TABS.some(t => t.id === q) ? (q as Tab) : 'overview';
-  });
+  // The tab lives in the URL (?tab=), owned by useRoute, so each tab change is a history entry.
+  const tab: Tab = TABS.some(t => t.id === tabProp) ? (tabProp as Tab) : 'overview';
+  const setTab = onTab;
   const [data, setData] = useState<Account | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
