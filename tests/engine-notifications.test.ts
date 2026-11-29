@@ -150,6 +150,19 @@ describe('balance.dropped_low', () => {
     expect(mine[0]!.html).toContain('<html lang="en" dir="ltr">');
   });
 
+  it('mails in Arabic when the user language is ar', async () => {
+    const u = await lowBalanceUser();
+    await setPrefs(u.userId, { lang: 'ar' });
+    expect(await maybeEnqueueLowBalance(u.userId, 600_000)).toBe(true);
+    await deliverPending();
+    const mine = sent.filter(m => m.to.includes(u.email));
+    expect(mine).toHaveLength(1);
+    expect(mine[0]!.subject).toBe('رصيدك في وصل منخفض');
+    expect(mine[0]!.html).toContain('<html lang="ar" dir="rtl">');
+    expect(mine[0]!.html).toContain('<body dir="rtl"');
+    expect(mine[0]!.text).toContain('$0.9000');
+  });
+
   it('does not fire for a user who stays above the threshold', async () => {
     const u = await makeUser();
     await addLedgerEntry({ userId: u.userId, deltaMicroUsd: 5_000_000, type: 'topup', idempotencyKey: `t:${u.userId}` });
@@ -176,6 +189,19 @@ describe('incident.opened recipients and opt-out', () => {
     expect(mail.subject).toContain('Database slow');
     expect(mail.html).toContain('lang="ar" dir="rtl"'); // no saved language: Arabic
     expect(mail.html).toContain('href="https://wasl.example/status"');
+  });
+
+  it('escapes the incident title and body in the mail HTML', async () => {
+    const a = await makeUser({ role: 'admin' });
+    const res = await incidentsRoute.POST(req('/api/admin/incidents', { method: 'POST', cookie: a.cookie, body: { title: '<script>x</script>', body: '<img src=x onerror=1>', severity: 'major' } }), ctx);
+    expect(res.status).toBe(201);
+    await deliverPending();
+    const mail = sent.find(m => m.to.includes(a.email))!;
+    expect(mail).toBeDefined();
+    expect(mail.html).toContain('&lt;script&gt;x&lt;/script&gt;');
+    expect(mail.html).not.toContain('<script>');
+    expect(mail.html).toContain('&lt;img src=x onerror=1&gt;');
+    expect(mail.html).not.toContain('<img src=x');
   });
 
   it('sends nothing to someone who opted out, and the row is still processed', async () => {
