@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 
 const schema = z.object({
   name: z.string().trim().min(2).max(80).optional(),
-  preferences: z.object({ lang: z.enum(['ar', 'en']).optional(), theme: z.enum(['light', 'dark']).optional(), currency: z.enum(['USD', 'EGP', 'SAR', 'AED', 'EUR']).optional() }).optional(),
+  preferences: z.object({ lang: z.enum(['ar', 'en']).optional(), theme: z.enum(['light', 'dark']).optional(), currency: z.enum(['USD', 'EGP', 'SAR', 'AED', 'EUR']).optional(), notifyLowBalance: z.boolean().optional(), notifyIncident: z.boolean().optional(), lowBalanceThresholdMicroUsd: z.number().int().min(0).max(1_000_000_000_000).optional() }).optional(),
 });
 
 export const PATCH = handle(async request => {

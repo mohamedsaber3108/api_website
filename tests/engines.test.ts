@@ -55,8 +55,8 @@ describe('engine registry and bus', () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     initEngines();
     initEngines();
-    expect(all().map(e => e.name)).toEqual(['usage', 'permissions']);
-    expect(info.mock.calls.filter(c => String(c[0]).startsWith('Engine registered:'))).toHaveLength(2);
+    expect(all().map(e => e.name)).toEqual(['usage', 'permissions', 'notifications']);
+    expect(info.mock.calls.filter(c => String(c[0]).startsWith('Engine registered:'))).toHaveLength(3);
     expect(status().engines.every(e => e.health.last_ok_at !== null)).toBe(true);
     clearBus();
   });

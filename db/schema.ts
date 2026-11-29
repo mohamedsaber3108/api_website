@@ -332,3 +332,20 @@ export const incidents = sqliteTable('incidents', {
   createdAt: integer('created_at').notNull(),
   resolvedAt: integer('resolved_at'),
 });
+
+/**
+ * API-ENG-02 outbox. One row per event that must not be lost. Written with (or right after) the cause, delivered by lib/engines/outbox.ts.
+ * `id` is a UUID, or `<event>:<dedupe key>` so the same cause cannot enqueue twice (once per period, once per incident).
+ * `processedBy` lists the consumers that finished (comma separated). `processedAt` is set when all consumers finished.
+ * `attempts` counts delivery tries; `lastErrorCode` is a short code, never an error message. Payloads hold ids and amounts only.
+ */
+export const engineOutbox = sqliteTable('engine_outbox', {
+  id: text('id').primaryKey(),
+  event: text('event').notNull(),
+  payloadJson: text('payload_json').notNull(),
+  createdAt: integer('created_at').notNull(),
+  processedAt: integer('processed_at'),
+  processedBy: text('processed_by'),
+  attempts: integer('attempts').notNull().default(0),
+  lastErrorCode: text('last_error_code'),
+}, t => [index('engine_outbox_processed_idx').on(t.processedAt)]);

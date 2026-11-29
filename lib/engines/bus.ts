@@ -3,6 +3,9 @@ import { markError, markOk, noteSubscription } from './registry';
 /** Event names are noun.past_verb. Add a name here before anyone can emit it. */
 export type EngineEvents = {
   'usage.recorded': { userId: string; model: string; costMicroUsd: number };
+  /** Ids and amounts only (micro-USD). `period` is the UTC month, YYYY-MM. */
+  'balance.dropped_low': { userId: string; availableMicroUsd: number; thresholdMicroUsd: number; period: string };
+  'incident.opened': { incidentId: string; severity: 'minor' | 'major' | 'critical' };
 };
 export type EngineEventName = keyof EngineEvents;
 export type EngineHandler<K extends EngineEventName> = (payload: EngineEvents[K]) => void | Promise<void>;
@@ -35,6 +38,29 @@ export function emit<K extends EngineEventName>(event: K, payload: EngineEvents[
       fail(e);
     }
   }
+}
+
+/**
+ * Awaits each handler of `event` that is not in `skip`, one after the other. Used by the outbox.
+ * Returns who finished and who failed, with a short code (never the raw message). Never throws.
+ */
+export async function dispatch<K extends EngineEventName>(event: K, payload: EngineEvents[K], skip: ReadonlySet<string> = new Set()) {
+  const list = handlers.get(event) ?? [];
+  const ok: string[] = [];
+  const failed: { owner: string; code: string }[] = [];
+  for (const { owner, fn } of list) {
+    if (skip.has(owner)) continue;
+    try {
+      await fn(payload);
+      markOk(owner);
+      ok.push(owner);
+    } catch (e) {
+      markError(owner, `handler_failed:${event}`);
+      console.error(`Engine handler failed: ${owner} on ${event}`, e instanceof Error ? e.name : 'error');
+      failed.push({ owner, code: e instanceof Error && /^[a-z_]{1,40}$/.test(e.message) ? e.message : 'handler_failed' });
+    }
+  }
+  return { consumers: list.length, ok, failed };
 }
 
 /** Test only. */
