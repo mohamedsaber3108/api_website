@@ -74,6 +74,8 @@ export const features = {
   email: () => !!env.RESEND_API_KEY && !!env.EMAIL_FROM,
   /** Trust `oai-authenticated-*` identity headers. Only for the ChatGPT hosting platform. */
   chatgptIdentity: () => env.TRUST_CHATGPT_HEADERS === 'true',
+  /** Admin AI kill switch (ADM-AI-01). Off unless exactly "true"; an unreadable value means off. */
+  adminAi: () => env.ADMIN_AI_ENABLED === 'true',
 };
 
 export function baseUrl(request: Request): string {

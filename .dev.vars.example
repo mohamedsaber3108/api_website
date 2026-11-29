@@ -26,6 +26,8 @@ CLIENT_IP_HEADER=
 # without it). Make it on the server, e.g. `openssl rand -hex 32`. Never commit a value. Losing it means
 # every admin must enrol again. In APP_ENV=development an empty value uses a fixed local key.
 MFA_ENCRYPTION_KEY=
+# Admin AI read tools (/api/admin/ai/tools). Off unless "true".
+# ADMIN_AI_ENABLED=true
 # Optional free credit for new accounts (USD).
 SIGNUP_BONUS_USD=0
 
