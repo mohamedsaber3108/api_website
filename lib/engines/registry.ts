@@ -41,7 +41,10 @@ export const all = (): Engine[] => [...engines.values()];
 
 export function markOk(name: string): void {
   const h = health.get(name);
-  if (h) h.last_ok_at = new Date().toISOString();
+  if (h) {
+    h.last_ok_at = new Date().toISOString();
+    h.last_error = null; // a later success clears the old error
+  }
 }
 
 /** `code` is a short code such as handler_failed:usage.recorded. Never pass a raw error message (it may hold secrets). */

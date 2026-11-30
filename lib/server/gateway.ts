@@ -9,6 +9,7 @@ import { sha256Hex } from './crypto';
 import { findModel } from './catalog';
 import { closeHold, getAvailableMicroUsd, ledgerInsert, reserveCredit } from './ledger';
 import { checkSpendLimits, spendLimitMessage } from './limits';
+import { maybeEnqueueLowBalance } from './low-balance';
 import { rateLimit } from './ratelimit';
 import { errText } from './redact';
 import { HttpError } from './http';
@@ -163,6 +164,8 @@ async function recordUsage(ctx: ChatContext, model: string, billing: Billing, us
         : []),
       closeHold(ctx.requestId, status === 'error' ? 'released' : 'settled'),
     ]);
+    // API-ENG-02: after the charge is written, maybe enqueue balance.dropped_low. Never throws.
+    if (charged > 0) await maybeEnqueueLowBalance(ctx.userId, charged);
   } catch (e) {
     console.error('usage metering failed', ctx.requestId, errText(e));
     if (holdMicro !== null) console.error('hold left open after failed settle; it expires on its own, reconcile if charged', ctx.requestId);

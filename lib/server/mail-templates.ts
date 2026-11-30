@@ -80,3 +80,62 @@ export function renderMail(kind: MailKind, lang: MailLang, v: { link: string; na
     `</div></body></html>`;
   return { subject: c.subject, text, html };
 }
+
+export type NoticeKind = 'low_balance' | 'incident_opened';
+export type NoticeVars = {
+  /** Absolute link (built from PUBLIC_BASE_URL by the caller). */
+  link: string;
+  availableMicroUsd?: number;
+  thresholdMicroUsd?: number;
+  title?: string;
+  body?: string;
+  severity?: 'minor' | 'major' | 'critical';
+};
+
+const usd = (micro: number) => `$${(micro / 1e6).toFixed(4)}`;
+const SEVERITY_WORD = { en: { minor: 'minor', major: 'major', critical: 'critical' }, ar: { minor: 'بسيط', major: 'كبير', critical: 'حرج' } } as const;
+
+/** Bilingual notice mails (API-ENG-02): low balance and incident opened. Every inserted value is escaped in the HTML. */
+export function renderNotice(kind: NoticeKind, lang: MailLang, v: NoticeVars) {
+  const en = lang === 'en';
+  const dir = en ? 'ltr' : 'rtl';
+  const align = en ? 'left' : 'right';
+  const title = (v.title ?? '').trim();
+  const body = (v.body ?? '').trim();
+  let subject: string;
+  let lead: string;
+  let cta: string;
+  let note: string;
+  if (kind === 'low_balance') {
+    const a = usd(v.availableMicroUsd ?? 0);
+    const t = usd(v.thresholdMicroUsd ?? 0);
+    subject = en ? 'Your Wasl AI balance is low' : 'رصيدك في وصل منخفض';
+    lead = en ? `Your available balance is ${a}, below your alert level of ${t}.` : `رصيدك المتاح ${a}، وهو أقل من حد التنبيه ${t}.`;
+    cta = en ? 'Add credit' : 'أضف رصيدًا';
+    note = en
+      ? 'Requests are refused when the balance cannot cover them. We send this at most once a month. You can turn it off in your profile preferences.'
+      : 'يُرفض أي طلب لا يغطيه الرصيد. نرسل هذا التنبيه مرة واحدة كحد أقصى في الشهر، ويمكنك إيقافه من تفضيلات ملفك الشخصي.';
+  } else {
+    const sev = SEVERITY_WORD[lang][v.severity ?? 'minor'];
+    subject = (en ? `Incident opened: ${title}` : `حادثة جديدة: ${title}`).replace(/\s+/g, ' ').slice(0, 120);
+    lead = en ? `A ${sev} incident was opened.` : `تم فتح حادثة (${sev}).`;
+    cta = en ? 'View status' : 'عرض الحالة';
+    note = en
+      ? 'You get this mail because you are a Wasl AI admin. You can turn it off in your profile preferences.'
+      : 'تصلك هذه الرسالة لأنك مشرف في وصل. يمكنك إيقافها من تفضيلات ملفك الشخصي.';
+  }
+  const detail = kind === 'incident_opened' ? `${title}\n${body}` : '';
+  const text = `${lead}\n${detail ? `\n${detail}\n` : ''}\n${v.link}\n\n${note}`;
+  const link = escapeHtml(v.link);
+  const html =
+    `<!doctype html><html lang="${lang}" dir="${dir}"><head><meta charset="utf-8"><title>${escapeHtml(subject)}</title></head>` +
+    `<body dir="${dir}" style="margin:0;padding:24px;font-family:Tahoma,Arial,sans-serif;color:#111;background:#fff;text-align:${align}">` +
+    `<div dir="${dir}" style="max-width:520px;margin:0 auto">` +
+    `<p>${escapeHtml(lead)}</p>` +
+    (detail ? `<p style="white-space:pre-wrap"><strong><bdi>${escapeHtml(title)}</bdi></strong><br><bdi>${escapeHtml(body)}</bdi></p>` : '') +
+    `<p><a href="${link}" style="display:inline-block;padding:10px 18px;background:#111;color:#fff;text-decoration:none;border-radius:6px">${escapeHtml(cta)}</a></p>` +
+    `<p dir="ltr" style="font-size:14px;text-align:left;word-break:break-all">${link}</p>` +
+    `<p style="font-size:14px;color:#444">${escapeHtml(note)}</p>` +
+    `</div></body></html>`;
+  return { subject, text, html };
+}
