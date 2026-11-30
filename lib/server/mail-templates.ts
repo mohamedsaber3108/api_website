@@ -81,7 +81,7 @@ export function renderMail(kind: MailKind, lang: MailLang, v: { link: string; na
   return { subject: c.subject, text, html };
 }
 
-export type NoticeKind = 'low_balance' | 'incident_opened';
+export type NoticeKind = 'low_balance' | 'incident_opened' | 'security_alert';
 export type NoticeVars = {
   /** Absolute link (built from PUBLIC_BASE_URL by the caller). */
   link: string;
@@ -90,7 +90,16 @@ export type NoticeVars = {
   title?: string;
   body?: string;
   severity?: 'minor' | 'major' | 'critical';
+  /** security_alert only. */
+  rule?: 'login_failures' | 'privilege_change' | 'mfa_locked' | 'webhook_replay';
+  count?: number;
+  ref?: string;
 };
+
+const RULE_TEXT = {
+  en: { login_failures: 'Repeated failed sign-ins for one account', privilege_change: 'An account role was changed', mfa_locked: 'An account was locked after failed MFA codes', webhook_replay: 'A payment webhook event arrived again after it was processed' },
+  ar: { login_failures: 'محاولات دخول فاشلة متكررة لحساب واحد', privilege_change: 'تم تغيير دور حساب', mfa_locked: 'تم قفل حساب بعد رموز MFA خاطئة', webhook_replay: 'وصل حدث دفع مرة أخرى بعد معالجته' },
+} as const;
 
 const usd = (micro: number) => `$${(micro / 1e6).toFixed(4)}`;
 const SEVERITY_WORD = { en: { minor: 'minor', major: 'major', critical: 'critical' }, ar: { minor: 'بسيط', major: 'كبير', critical: 'حرج' } } as const;
@@ -115,6 +124,14 @@ export function renderNotice(kind: NoticeKind, lang: MailLang, v: NoticeVars) {
     note = en
       ? 'Requests are refused when the balance cannot cover them. We send this at most once a month. You can turn it off in your profile preferences.'
       : 'يُرفض أي طلب لا يغطيه الرصيد. نرسل هذا التنبيه مرة واحدة كحد أقصى في الشهر، ويمكنك إيقافه من تفضيلات ملفك الشخصي.';
+  } else if (kind === 'security_alert') {
+    const what = RULE_TEXT[lang][v.rule ?? 'privilege_change'];
+    subject = (en ? `Security alert: ${what}` : `تنبيه أمني: ${what}`).slice(0, 120);
+    lead = en ? `${what}.${v.count ? ` Count: ${v.count}.` : ''}${v.ref ? ` Reference: ${v.ref}.` : ''}` : `${what}.${v.count ? ` العدد: ${v.count}.` : ''}${v.ref ? ` المرجع: ${v.ref}.` : ''}`;
+    cta = en ? 'Open the audit log' : 'افتح سجل التدقيق';
+    note = en
+      ? 'You get this mail because you are a Wasl AI admin. Security alerts cannot be turned off.'
+      : 'تصلك هذه الرسالة لأنك مشرف في وصل. لا يمكن إيقاف التنبيهات الأمنية.';
   } else {
     const sev = SEVERITY_WORD[lang][v.severity ?? 'minor'];
     subject = (en ? `Incident opened: ${title}` : `حادثة جديدة: ${title}`).replace(/\s+/g, ' ').slice(0, 120);
