@@ -19,6 +19,7 @@ describe('admin Usage tab', () => {
   it('error rate and margin come from the totals; no calls gives no figures, never a made-up 0%', () => {
     expect(usageFigures(null)).toBeNull();
     expect(usageFigures({ requests: 0, errors: 0, inputTokens: 0, outputTokens: 0, costMicroUsd: 0, providerCostMicroUsd: 0 })).toBeNull();
+    expect(usageFigures({ requests: '200', errors: '5', inputTokens: '1000', outputTokens: '500', costMicroUsd: '3000000', providerCostMicroUsd: '2400000' } as never)).toEqual({ errorRate: 0.025, marginMicroUsd: 600_000, tokens: 1500 }); // string sums
     expect(usageFigures({ requests: 200, errors: 5, inputTokens: 1000, outputTokens: 500, costMicroUsd: 3_000_000, providerCostMicroUsd: 2_400_000 })).toEqual({ errorRate: 0.025, marginMicroUsd: 600_000, tokens: 1500 });
   });
 

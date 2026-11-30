@@ -137,10 +137,12 @@ function QualityTab({ tr, fmt }: P) {
 type UsageTotals = { requests: number; errors: number; inputTokens: number; outputTokens: number; costMicroUsd: number; providerCostMicroUsd: number };
 type UsageInfo = { days: number; totals: UsageTotals | null; byModel: { model: string; requests: number; inputTokens: number; outputTokens: number; costMicroUsd: number }[]; daily: { day: string; requests: number; tokens: number; costMicroUsd: number }[] };
 export function usageFigures(t: UsageTotals | null) {
-  if (!t || !t.requests) return null;
-  const errorRate = t.errors / t.requests;
-  const margin = t.costMicroUsd - t.providerCostMicroUsd;
-  return { errorRate, marginMicroUsd: margin, tokens: t.inputTokens + t.outputTokens };
+  // Number(): SQL sums can come back as strings from some drivers; never join them as text.
+  const v = (x: unknown) => Number(x ?? NaN);
+  if (!t || !(v(t.requests) > 0)) return null;
+  const errorRate = v(t.errors) / v(t.requests);
+  const margin = v(t.costMicroUsd) - v(t.providerCostMicroUsd);
+  return { errorRate, marginMicroUsd: margin, tokens: v(t.inputTokens) + v(t.outputTokens) };
 }
 function UsageTab({ tr, fmt }: P) {
   const [days, setDays] = useState(30);
@@ -154,9 +156,10 @@ function UsageTab({ tr, fmt }: P) {
   return <div className="dash-panel"><div className="panel-head"><h3>{tr('الاستخدام', 'Usage')}</h3>
       <label>{tr('الفترة', 'Period')} <select value={days} onChange={e => setDays(Number(e.target.value))}>{[7, 30, 90].map(d => <option key={d} value={d}>{tr('آخر ' + n(d) + ' يومًا', 'Last ' + n(d) + ' days')}</option>)}</select></label></div>
     <StateView r={ur} tr={tr} fmt={fmt} emptyText={tr('لا توجد طلبات API في هذه الفترة.', 'No API calls in this period.')}>
-      {t && f && <DataTable caption={tr('المجموع', 'Totals')} heads={[tr('الطلبات', 'Requests'), tr('نسبة الأخطاء', 'Error rate'), tr('الرموز', 'Tokens'), tr('المحصَّل من العملاء', 'Billed to customers'), tr('تكلفة المزوّد', 'Provider cost'), tr('الهامش', 'Margin')]}><tr><td>{n(t.requests)}</td><td>{fmtNum(f.errorRate * 100, lang, { maximumFractionDigits: 1 })}% <small className="muted">({n(t.errors)})</small></td><td>{n(f.tokens)}</td><td>{money(t.costMicroUsd)}</td><td>{money(t.providerCostMicroUsd)}</td><td>{money(f.marginMicroUsd)}</td></tr></DataTable>}
+      {t && f && <DataTable caption={tr('المجموع', 'Totals')} heads={[tr('الطلبات', 'Requests'), tr('نسبة الأخطاء', 'Error rate'), tr('الرموز', 'Tokens'), tr('المحصَّل من العملاء', 'Billed to customers'), tr('تكلفة المزوّد', 'Provider cost'), tr('الهامش', 'Margin')]}><tr><td>{n(t.requests)}</td><td><bdi dir="ltr">{fmtNum(f.errorRate * 100, lang, { maximumFractionDigits: 1 })}%</bdi> <small className="muted">({n(t.errors)})</small></td><td>{n(f.tokens)}</td><td>{money(t.costMicroUsd)}</td><td>{money(t.providerCostMicroUsd)}</td><td>{money(f.marginMicroUsd)}</td></tr></DataTable>}
       <DataTable caption={tr('أعلى 25 نموذجًا حسب التكلفة', 'Top 25 models by cost')} heads={[tr('النموذج', 'Model'), tr('الطلبات', 'Requests'), tr('رموز الإدخال', 'Input tokens'), tr('رموز الإخراج', 'Output tokens'), tr('المحصَّل', 'Billed')]}>{(ur.data?.byModel ?? []).map(m => <tr key={m.model}><th scope="row"><bdi dir="ltr">{m.model}</bdi></th><td>{n(m.requests)}</td><td>{n(m.inputTokens)}</td><td>{n(m.outputTokens)}</td><td>{money(m.costMicroUsd)}</td></tr>)}</DataTable>
-      <DataTable caption={tr('كل يوم (UTC)', 'Each day (UTC)')} heads={[tr('اليوم', 'Day'), tr('الطلبات', 'Requests'), tr('الرموز', 'Tokens'), tr('المحصَّل', 'Billed')]}>{(ur.data?.daily ?? []).map(d => <tr key={d.day}><th scope="row"><bdi dir="ltr">{d.day}</bdi></th><td>{n(d.requests)}</td><td>{n(d.tokens)}</td><td>{money(d.costMicroUsd)}</td></tr>)}</DataTable>
+      <DataTable caption={tr('كل يوم (UTC؛ أول يوم قد يكون جزئيًا)', 'Each day (UTC; the first day may be partial)')} heads={[tr('اليوم', 'Day'), tr('الطلبات', 'Requests'), tr('الرموز', 'Tokens'), tr('المحصَّل', 'Billed')]}>{(ur.data?.daily ?? []).map(d => <tr key={d.day}><th scope="row"><bdi dir="ltr">{d.day}</bdi></th><td>{n(d.requests)}</td><td>{n(d.tokens)}</td><td>{money(d.costMicroUsd)}</td></tr>)}</DataTable>
+      <p className="muted">{tr('المبالغ مقرّبة إلى أقرب سنت؛ أقل من سنت يظهر 0.00.', 'Amounts are rounded to the cent; less than a cent shows as 0.00.')}</p>
       {ur.updatedAt && <p className="muted">{tr('آخر تحديث', 'Last updated')}: {fmt(ur.updatedAt)}</p>}
     </StateView></div>;
 }
