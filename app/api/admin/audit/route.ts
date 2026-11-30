@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getDb } from '../../../../db';
 import { accounts, auditLogs } from '../../../../db/schema';
 import { requireRole } from '../../../../lib/server/auth';
+import { ACTION_GUARDS } from '../../../../lib/admin-guards';
 import { handle, json, parseQuery } from '../../../../lib/server/http';
 
 export const dynamic = 'force-dynamic';
@@ -16,7 +17,7 @@ const text = z.string().trim().min(1).max(120);
  * from / to = time in ms since 1970 (the screen turns the viewer's local dates into these); before = paging cursor (created_at).
  */
 export const GET = handle(async request => {
-  await requireRole(request, 'super_admin');
+  await requireRole(request, ...ACTION_GUARDS['audit-read']);
   const q = parseQuery(request, z.object({
     limit: z.coerce.number().int().min(1).max(200).default(50),
     before: z.coerce.number().int().optional(),

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { createRequest, listRequests } from '../../../../lib/server/approvals';
 import { requireRole } from '../../../../lib/server/auth';
+import { ACTION_GUARDS } from '../../../../lib/admin-guards';
 import { dbEnabled, flagStatus, FLAGS, turnOff } from '../../../../lib/server/flags';
 import { handle, json, parseBody, requireSameOrigin } from '../../../../lib/server/http';
 
@@ -27,7 +28,7 @@ export const GET = handle(async request => {
  */
 export const POST = handle(async request => {
   requireSameOrigin(request);
-  const actor = await requireRole(request, 'admin');
+  const actor = await requireRole(request, ...ACTION_GUARDS['flag-change']);
   const body = await parseBody(request, z.object({ flag: z.enum(FLAGS), enabled: z.boolean(), reason: z.string().trim().min(3).max(200), requestKey: z.string().max(100).optional() }));
   if (!body.enabled) {
     await turnOff(request, actor, body.flag, body.reason);
