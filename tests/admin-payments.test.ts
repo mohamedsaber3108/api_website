@@ -1,0 +1,63 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import * as route from '../app/api/admin/payments/route';
+import { getDb } from '../db';
+import { payments } from '../db/schema';
+import { sectionsFor } from '../lib/admin-nav';
+import { makeUser, req, startDb } from './helpers/db';
+
+// AD-10 / O19-11d: admin payments, read-only.
+let h: Awaited<ReturnType<typeof startDb>>;
+beforeAll(async () => { h = await startDb(); });
+afterAll(async () => { await h.dispose(); });
+const ctx = { params: Promise.resolve({}) };
+const get = (cookie: string, q = '') => route.GET(req('/api/admin/payments' + q, { cookie }), ctx);
+const row = (id: string, userId: string, status: string, provider = 'stub', createdAt = Date.now()) =>
+  ({ id, userId, provider, providerSessionId: 'cs_SECRET_' + id, providerPaymentIntent: 'pi_SECRET_' + id, amountMinor: 1000, currency: 'usd', creditMicroUsd: 10_000_000, refundedMinor: status === 'partially_refunded' ? 250 : 0, status, createdAt, completedAt: status === 'pending' ? null : createdAt }) as never;
+
+describe('admin payments (AD-10)', () => {
+  it('admin and super_admin only: support and customers are refused', async () => {
+    const support = await makeUser({ role: 'support' });
+    const customer = await makeUser();
+    expect((await get(support.cookie)).status).toBe(403);
+    expect((await get(customer.cookie)).status).toBe(403);
+    expect(sectionsFor('admin').map(s => s.id)).toContain('payments');
+    expect(sectionsFor('support').map(s => s.id)).not.toContain('payments');
+  });
+
+  it('lists newest first with the customer, never the provider session or intent ids, and flags stub rows as test data', async () => {
+    const a = await makeUser({ role: 'admin' });
+    const u = await makeUser();
+    const t = Date.now();
+    await getDb().insert(payments).values([row('pay-ad10-1', u.userId, 'paid', 'stub', t - 2000), row('pay-ad10-2', u.userId, 'partially_refunded', 'stripe', t - 1000), row('pay-ad10-3', u.userId, 'pending', 'stub', t)]);
+    const r = await get(a.cookie);
+    expect(r.status).toBe(200);
+    const b = await r.json();
+    const mine = b.payments.filter((p: { userId: string }) => p.userId === u.userId);
+    expect(mine.map((p: { id: string }) => p.id)).toEqual(['pay-ad10-3', 'pay-ad10-2', 'pay-ad10-1']);
+    expect(mine[1]).toMatchObject({ email: u.email, status: 'partially_refunded', refundedMinor: 250, test: false, provider: 'stripe' });
+    expect(mine[0].test).toBe(true);
+    expect(JSON.stringify(b)).not.toContain('SECRET');
+    expect(b.counts).toMatchObject({ paid: expect.any(Number), pending: expect.any(Number), partially_refunded: expect.any(Number) });
+    expect(b.counts.partially_refunded).toBeGreaterThanOrEqual(1);
+    expect(b.period.days).toBe(30);
+  });
+
+  it('filters by status and refuses an unknown status', async () => {
+    const a = await makeUser({ role: 'admin' });
+    const b = await (await get(a.cookie, '?status=pending')).json();
+    expect(b.payments.length).toBeGreaterThan(0);
+    expect(b.payments.every((p: { status: string }) => p.status === 'pending')).toBe(true);
+    expect((await get(a.cookie, '?status=anything')).status).toBe(400);
+  });
+
+  it('is read-only: the route exports GET only and the tab has no write call', () => {
+    expect(Object.keys(route).filter(k => /^(GET|POST|PUT|PATCH|DELETE)$/.test(k))).toEqual(['GET']);
+    const admin = readFileSync(path.resolve(__dirname, '../components/admin.tsx'), 'utf8');
+    const tab = admin.slice(admin.indexOf('function PaymentsTab'), admin.indexOf('/** AD-07 / O19-11c: read-only roles catalogue.'));
+    expect(tab.length).toBeGreaterThan(100);
+    expect(tab).not.toMatch(/method: '(POST|PUT|PATCH|DELETE)'/);
+    expect(tab).toContain("tr('للقراءة فقط: لا تعديل ولا استرداد من هنا.', 'Read-only: no change or refund from here.')");
+  });
+});

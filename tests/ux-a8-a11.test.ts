@@ -39,7 +39,7 @@ describe('source checks', () => {
   });
   it('admin lists are real tables with captions (UX-A8)', () => {
     const admin = read('components/admin.tsx');
-    expect((admin.match(/<DataTable /g) ?? []).length).toBe(9); // + Engines table (API-ENG-01), + funnel table (API-ADM-03), + Quality checks (AD-16), + Prices (O19-11e), + 2 Roles tables (AD-07)
+    expect((admin.match(/<DataTable /g) ?? []).length).toBe(10); // + Engines table (API-ENG-01), + funnel table (API-ADM-03), + Quality checks (AD-16), + Prices (O19-11e), + 2 Roles tables (AD-07), + Payments (AD-10)
     expect(read('components/data-table.tsx')).toMatch(/<caption/);
     expect(read('components/data-table.tsx')).toMatch(/scope="col"/);
   });
