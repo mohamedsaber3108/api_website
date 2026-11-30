@@ -7,7 +7,8 @@ import { ROLE_ACTIONS, STAFF_ROLES, roleMay, sectionMatrix, type StaffRole } fro
 // AD-07 / O19-11c: the roles catalogue must say what the server checks.
 const root = path.resolve(__dirname, '..');
 const read = (f: string) => readFileSync(path.join(root, f), 'utf8');
-/** Lowest staff role a route handler allows: the first requireRole(...) call after the given export. */
+/** Lowest staff role a route handler allows. It reads the FIRST requireRole(...) call after the given export, so keep the role
+ * check as the handler's first requireRole (every admin route does today). */
 const lowest = (file: string, method = 'GET'): StaffRole => {
   const src = read(file);
   const at = src.search(new RegExp('export (const|async function) ' + method + '\\b'));
@@ -48,7 +49,7 @@ describe('roles catalogue (AD-07)', () => {
   it('each sensitive action names the lowest role the server allows', () => {
     const want: Record<string, [string, string]> = {
       'ticket-reply': ['app/api/admin/tickets/[id]/route.ts', 'POST'],
-      'incident-open': ['app/api/admin/incidents/route.ts', 'POST'],
+      'incident-open': ['app/api/admin/incidents/route.ts', 'POST'], // close is PATCH, checked below
       'credit-change': ['app/api/admin/users/[id]/credits/route.ts', 'POST'],
       'flag-change': ['app/api/admin/settings/route.ts', 'POST'],
       'price-change': ['app/api/admin/prices/route.ts', 'PUT'],
@@ -58,6 +59,25 @@ describe('roles catalogue (AD-07)', () => {
     for (const a of ROLE_ACTIONS) expect(a.minRole, a.id).toBe(lowest(...want[a.id]));
     expect(read('app/api/admin/users/[id]/credits/route.ts')).toContain('assertRecentMfa(admin)');
     expect(read('app/api/admin/prices/route.ts')).toContain('assertRecentMfa(admin)');
+    expect(lowest('app/api/admin/incidents/route.ts', 'PATCH')).toBe('admin');
+  });
+
+  it('the Extra check column says what the server code does', () => {
+    const credits = read('app/api/admin/users/[id]/credits/route.ts');
+    expect(credits).toContain("createRequest(request, admin, { kind: 'credit_adjustment'"); // a different admin approves
+    expect(read('lib/server/approvals.ts')).toMatch(/requester|own request|self/i);
+    expect(read('lib/server/mfa.ts')).toMatch(/15 \* 60|15 minutes|900/);
+    const prices = read('app/api/admin/prices/route.ts');
+    expect(prices).toContain('const BIG_CHANGE = 0.5;');
+    expect(prices).toContain("'change_needs_confirm'");
+    const settings = read('app/api/admin/settings/route.ts');
+    expect(settings).toContain('if (!body.enabled) {');
+    expect(settings).toContain("createRequest(request, actor, { kind: 'flag_change'");
+    const text = ROLE_ACTIONS.map(a => a.enCheck).join(' | ');
+    expect(text).toContain('a different admin approves');
+    expect(text).toContain('turning on waits for a different admin to approve');
+    expect(text).toContain('confirm above a 50% change');
+    expect(text).not.toMatch(/export/i);
   });
 
   it('roleMay follows the rank', () => {

@@ -132,7 +132,7 @@ function QualityTab({ tr, fmt }: P) {
 
 /** AD-07 / O19-11c: read-only roles catalogue. Built from the menu list and the server checks (lib/admin-roles.ts), not typed numbers. */
 function RolesTab({ tr }: { tr: P['tr'] }) {
-  const yes = (v: boolean) => (v ? <span aria-label={tr('مسموح', 'Allowed')}>✓</span> : <span aria-label={tr('غير مسموح', 'Not allowed')} className="muted">—</span>);
+  const yes = (v: boolean) => (v ? <span role="img" aria-label={tr('مسموح', 'Allowed')}>✓</span> : <span role="img" aria-label={tr('غير مسموح', 'Not allowed')} className="muted">—</span>);
   const heads = [tr('القسم', 'Section'), ...STAFF_ROLES.map(r => tr(ROLE_TEXT[r].ar, ROLE_TEXT[r].en))];
   return <div className="dash-panel"><div className="panel-head"><h3>{tr('الأدوار والصلاحيات', 'Roles and permissions')}</h3></div>
     <p className="muted">{tr('ثلاثة أدوار للفريق. كل دور يملك ما قبله. كل حساب فريق يحتاج MFA. الخادم يتحقق من كل طلب؛ هذا الجدول يعرض ما يتحقق منه.', 'Three staff roles. Each role has everything the one before has. Every staff account needs MFA. The server checks every request; this table shows what it checks.')}</p>

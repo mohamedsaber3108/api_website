@@ -16,9 +16,9 @@ export const ROLE_ACTIONS: readonly { id: string; minRole: StaffRole; ar: string
   { id: 'ticket-reply', minRole: 'support', ar: 'الرد على تذكرة', en: 'Reply to a ticket', arCheck: 'جلسة موثّقة بـ MFA', enCheck: 'MFA-verified session' },
   { id: 'incident-open', minRole: 'admin', ar: 'فتح حادثة أو إغلاقها', en: 'Open or close an incident', arCheck: 'جلسة موثّقة بـ MFA، وسجل تدقيق', enCheck: 'MFA-verified session, audit row' },
   { id: 'credit-change', minRole: 'admin', ar: 'تعديل رصيد عميل', en: 'Change a customer credit', arCheck: 'رمز MFA حديث (15 دقيقة)، ثم يوافق مدير آخر قبل التنفيذ، وسجل تدقيق', enCheck: 'Fresh MFA (15 min), then a different admin approves before it applies, audit row' },
-  { id: 'flag-change', minRole: 'admin', ar: 'تغيير مفتاح ميزة', en: 'Change a feature flag', arCheck: 'جلسة موثّقة بـ MFA، وسجل تدقيق', enCheck: 'MFA-verified session, audit row' },
+  { id: 'flag-change', minRole: 'admin', ar: 'تغيير مفتاح ميزة', en: 'Change a feature flag', arCheck: 'الإيقاف فوري؛ التشغيل ينتظر موافقة مدير آخر. سجل تدقيق', enCheck: 'Turning off applies at once; turning on waits for a different admin to approve. Audit row' },
   { id: 'price-change', minRole: 'super_admin', ar: 'تغيير سعر باقة', en: 'Change a package price', arCheck: 'رمز MFA حديث، وتأكيد لأي تغيير فوق 50%، وسجل تدقيق', enCheck: 'Fresh MFA, confirm above a 50% change, audit row' },
-  { id: 'audit-read', minRole: 'super_admin', ar: 'قراءة سجل التدقيق وتصديره', en: 'Read and export the audit log', arCheck: 'جلسة موثّقة بـ MFA', enCheck: 'MFA-verified session' },
+  { id: 'audit-read', minRole: 'super_admin', ar: 'قراءة سجل التدقيق', en: 'Read the audit log', arCheck: 'جلسة موثّقة بـ MFA', enCheck: 'MFA-verified session' },
 ];
 
 const RANK: Record<StaffRole, number> = { support: 1, admin: 2, super_admin: 3 };
