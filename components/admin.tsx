@@ -15,7 +15,7 @@ import { fmtNum, type Lang } from '../lib/format';
 
 type Tab = AdminSectionId;
 const ICONS: Record<AdminSectionId, typeof Users> = { overview: LayoutDashboard, users: Users, approvals: ShieldCheck, tickets: LifeBuoy, models: Cpu, settings: SlidersHorizontal, incidents: Activity, engines: Puzzle, audit: FileClock };
-type Overview = { users: { total: number; last30Days: number }; activeKeys: number; openTickets: number; revenueLast30DaysMinor: number; usageLast30Days: { requests: number; billedMicroUsd: number; providerMicroUsd: number }; customerCreditsOutstandingMicroUsd: number; recentSignups: { id: string; email: string; name: string | null; createdAt: number }[] };
+type Overview = { users: { total: number; last30Days: number }; activeKeys: number; openTickets: number; revenueLast30DaysMinor: number; usageLast30Days: { requests: number; billedMicroUsd: number; providerMicroUsd: number }; customerCreditsOutstandingMicroUsd: number; recentSignups: { id: string; email: string; name: string | null; createdAt: number }[]; period?: { days: number; since: number; generatedAt: number }; funnel?: { registered: number; verified: number; withKey: number; firstCall: number; paid: number }; rates?: { refund: number | null; callFailure: number | null } };
 type User = { id: string; email: string; name: string | null; role: string; status: string; provider: string; emailVerified: boolean; createdAt: number; lastLoginAt: number | null; balanceMicroUsd: number };
 type Ticket = { id: string; email: string; name: string; subject: string; status: string; priority: string; createdAt: number; updatedAt: number | null };
 type Msg = { id: string; authorRole: string; authorName: string; body: string; createdAt: number };
@@ -89,6 +89,18 @@ function EnginesTab({ tr, fmt }: P) {
     <p className="muted">{tr('الحالة لكل نسخة خادم وتبدأ من جديد عند إعادة التشغيل.', 'Health is per server instance and resets on restart.')}</p></div>;
 }
 
+type Funnel = NonNullable<Overview['funnel']>;
+/** AD-03: each funnel step with its definition, so a number never stands without what it counts. */
+export function funnelSteps(f: Funnel, tr: (ar: string, en: string) => string) {
+  return [
+    { id: 'registered', count: f.registered, label: tr('سجّل', 'Signed up'), def: tr('أنشأ حسابًا خلال الفترة', 'created an account in the period') },
+    { id: 'verified', count: f.verified, label: tr('أكّد البريد', 'Verified e-mail'), def: tr('أكّد عنوان بريده', 'confirmed the e-mail address') },
+    { id: 'withKey', count: f.withKey, label: tr('أنشأ مفتاحًا', 'Created a key'), def: tr('أنشأ مفتاح API واحدًا على الأقل', 'created at least one API key') },
+    { id: 'firstCall', count: f.firstCall, label: tr('أول طلب', 'First call'), def: tr('أرسل طلبًا واحدًا على الأقل', 'sent at least one API call') },
+    { id: 'paid', count: f.paid, label: tr('دفع', 'Paid'), def: tr('أتمّ دفعة واحدة على الأقل', 'completed at least one payment') },
+  ];
+}
+
 function OverviewTab({ tr, fmt }: P) {
   const fetchOverview = useCallback(() => api<Overview>('/api/admin/overview'), []);
   const ov = useAdminLoad(fetchOverview);
@@ -97,6 +109,8 @@ function OverviewTab({ tr, fmt }: P) {
   const lang = tr('ar', 'en') as Lang;
   const n = (x: number) => fmtNum(x, lang);
   const margin = o.usageLast30Days.billedMicroUsd - o.usageLast30Days.providerMicroUsd;
+  // A missing rate (nothing to divide by) shows a dash, never 0%.
+  const pct = (r: number | null | undefined) => (r == null ? '—' : fmtNum(r * 100, lang, { maximumFractionDigits: 1 }) + '%');
   return <StateView r={ov} tr={tr} fmt={fmt}><p className="muted" role="status">{tr('البيانات حتى', 'As of')} {ov.updatedAt ? fmt(ov.updatedAt) : ''}</p><div className="stat-grid four">
     <div className="stat-card"><span>{tr('المستخدمون', 'Users')}</span><strong>{n(o.users.total)}</strong><small>+{n(o.users.last30Days)} {tr('خلال ٣٠ يومًا', '/ 30d')}</small></div>
     <div className="stat-card"><span>{tr('إيراد 30 يومًا', 'Revenue 30d')}</span><strong><bdi dir="ltr">${fmtNum(o.revenueLast30DaysMinor / 100, lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</bdi></strong></div>
@@ -104,7 +118,12 @@ function OverviewTab({ tr, fmt }: P) {
     <div className="stat-card"><span>{tr('أرصدة العملاء', 'Customer credits')}</span><strong>{usd(o.customerCreditsOutstandingMicroUsd)}</strong></div>
     <div className="stat-card"><span>{tr('مفاتيح فعّالة', 'Active keys')}</span><strong>{n(o.activeKeys)}</strong></div>
     <div className="stat-card"><span>{tr('تذاكر مفتوحة', 'Open tickets')}</span><strong>{n(o.openTickets)}</strong></div>
-  </div><div className="dash-panel"><h3>{tr('أحدث التسجيلات', 'Recent sign-ups')}</h3><div className="rows">{o.recentSignups.length === 0 && <p className="muted">{tr('لا تسجيلات جديدة.', 'No recent sign-ups.')}</p>}{o.recentSignups.map(u => <div key={u.id}><span><b>{u.name || u.email}</b><small>{u.email} · {fmt(u.createdAt)}</small></span></div>)}</div></div></StateView>;
+    {o.rates && <div className="stat-card"><span>{tr('نسبة الاسترداد', 'Refund rate')}</span><strong>{pct(o.rates.refund)}</strong><small>{tr('المبلغ المسترد ÷ المدفوع، ٣٠ يومًا', 'refunded ÷ paid amount, 30d')}</small></div>}
+    {o.rates && <div className="stat-card"><span>{tr('نسبة فشل الطلبات', 'Call failure rate')}</span><strong>{pct(o.rates.callFailure)}</strong><small>{tr('طلبات غير ناجحة ÷ كل الطلبات، ٣٠ يومًا', 'failed ÷ all calls, 30d')}</small></div>}
+  </div>{o.funnel && <div className="dash-panel"><h3>{tr('مسار التفعيل', 'Activation funnel')}</h3>
+    <p className="muted">{tr('الحسابات التي سُجّلت خلال آخر ', 'Accounts that signed up in the last ')}<bdi dir="ltr">{n(o.period?.days ?? 30)}</bdi>{tr(' يومًا، وكم منها بلغ كل خطوة (في أي وقت).', ' days, and how many of them reached each step (at any time).')}</p>
+    <DataTable caption={tr('مسار التفعيل', 'Activation funnel')} heads={[tr('الخطوة', 'Step'), tr('العدد', 'Count'), tr('من المسجلين', 'Of sign-ups')]}>{funnelSteps(o.funnel, tr).map(s => <tr key={s.id}><th scope="row">{s.label}<br /><small className="muted">{s.def}</small></th><td><bdi dir="ltr">{n(s.count)}</bdi></td><td><bdi dir="ltr">{pct(o.funnel!.registered > 0 ? s.count / o.funnel!.registered : null)}</bdi></td></tr>)}</DataTable></div>}
+  <div className="dash-panel"><h3>{tr('أحدث التسجيلات', 'Recent sign-ups')}</h3><div className="rows">{o.recentSignups.length === 0 && <p className="muted">{tr('لا تسجيلات جديدة.', 'No recent sign-ups.')}</p>}{o.recentSignups.map(u => <div key={u.id}><span><b>{u.name || u.email}</b><small>{u.email} · {fmt(u.createdAt)}</small></span></div>)}</div></div></StateView>;
 }
 
 function UsersTab({ tr, fmt, onStepUp, isSuper }: P & { onStepUp: () => void; isSuper: boolean }) {
