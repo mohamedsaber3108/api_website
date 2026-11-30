@@ -11,6 +11,7 @@ import LiveTry from "../components/live-try";
 import AuthPage, { type AuthMode } from "../components/auth";
 import Dashboard from "../components/dashboard";
 import "./intro.css";
+import { pageTitle } from "../lib/page-title";
 import { introCookie, introSeenFromCookieHeader } from "../lib/intro";
 import AdminConsole from "../components/admin";
 import Legal, { LEGAL_PAGES, legalTitle, type LegalPage } from "../components/legal";
@@ -127,6 +128,21 @@ export default function WaslApp({ initialLang = "ar" }: { initialLang?: Lang }) 
 
   const t = words[lang];
   const isAr = lang === "ar";
+  // FX-02: a title per screen, and on a screen change (not the first load) focus moves to the new page heading,
+  // so keyboard and screen-reader users land on the new content instead of the old button.
+  const firstScreen = useRef(true);
+  useEffect(() => {
+    const label = page === "home" ? null : (LEGAL_PAGES as string[]).includes(page) ? legalTitle(page as LegalPage, lang) : page === "not-found" ? (isAr ? "الصفحة غير موجودة" : "Page not found") : ((t.nav as Record<string, string>)[page] ?? null);
+    document.title = pageTitle(label);
+    if (firstScreen.current) { firstScreen.current = false; return; }
+    const h = document.querySelector<HTMLElement>("main h1");
+    if (h) { if (!h.hasAttribute("tabindex")) h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); }
+  }, [page, lang, isAr, t]);
+  const skipToMain = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    const m = document.querySelector<HTMLElement>("main");
+    if (m) { if (!m.hasAttribute("tabindex")) m.setAttribute("tabindex", "-1"); m.focus(); }
+  };
   const models = catalog;
   const featuredModels = featureIds.map(id=>models.find(m=>m.id===id)).filter((m): m is CatalogModel=>!!m);
   const priceModels = models.filter(m=>m.outputModalities.includes('text') && m.input!==null && m.output!==null && !m.id.includes(':batch')).slice(0,100);
@@ -176,7 +192,7 @@ export default function WaslApp({ initialLang = "ar" }: { initialLang?: Lang }) 
 
   function ModelCard({m}:{m:CatalogModel}) { return <CatalogCard m={m} lang={lang} currency={currency} rates={rates} onOpen={()=>showModel(m)}/>; }
 
-  return <div className="site-shell">
+  return <div className="site-shell"><a href="#main" className="skip-link" onClick={skipToMain}>{isAr ? "تخطَّ إلى المحتوى" : "Skip to content"}</a>
     {session?.user && session.termsUpdateRequired && <TermsBanner lang={lang} never={!!session.termsNeverAccepted} version={session.currentTermsVersion ?? ""} onReview={() => go("terms")} onAccepted={refreshSession} />}<div className="announcement"><span className="announcement-pulse" />{t.notice}<button onClick={() => go("docs")}>{t.noticeLink} <ArrowUpRight size={13} /></button></div>
     <header className="site-header"><div className="nav-inner">
       <button className="brand" onClick={() => go("home")} aria-label={isAr ? "وصل، الصفحة الرئيسية" : "Wasl AI home"}><UsamLogo variant="nav" height={30} /><IconLogo /><span>wasl<span className="brand-dot">.</span><small>AI</small></span></button>
