@@ -1,6 +1,7 @@
 // Server only: import this from route handlers or the instrumentation file, never from a client component.
 // (No 'server-only' package import: it is not a dependency here.)
 import { clearBus } from './bus';
+import { notificationsEngine } from './notifications-engine';
 import { permissionsEngine } from './permissions-engine';
 import { all, clearRegistry, markError, markOk, register } from './registry';
 import { usageEngine } from './usage-engine';
@@ -13,6 +14,7 @@ export function initEngines(): void {
   done = true;
   register(usageEngine);
   register(permissionsEngine);
+  register(notificationsEngine);
   for (const e of all()) {
     if (!e.enabled) continue;
     try {
