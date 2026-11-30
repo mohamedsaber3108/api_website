@@ -119,16 +119,36 @@ export function legalTitle(page: LegalPage, lang: Lang) {
 
 // The ?v= version id comes from the route state (app/wasl-app.tsx), which owns the one popstate listener.
 
-/** A superseded text that differs from the live one in one section only: the live text with that section's old paragraphs. */
-const withSection = (doc: Doc, heading: string, p: string[]): Doc => ({ ...doc, sections: doc.sections.map(x => (x.h === heading ? { ...x, p } : x)) });
-
-/** Full text of each superseded version: page -> version id -> language. */
+/** Full text of each superseded version: page -> version id -> language. Frozen copies: never derived from the live text,
+ * so a later edit of the live page cannot change what an archived version shows. */
 export const LEGAL_ARCHIVE: Partial<Record<LegalPage, Record<string, Record<Lang, Doc>>>> = {
-  // privacy 2026-10-01 said one cookie; 2026-11-30 names the three cookies (sign-in, language, home intro). Nothing else changed.
   privacy: {
+    // As published 2026-10-01 (one cookie). Superseded by 2026-11-30, which names the three cookies.
     '2026-10-01': {
-      en: withSection(docs.privacy.en, 'Cookies', ['We use a single essential cookie to keep you signed in. Language, theme, currency, and favourites are stored in your browser.']),
-      ar: withSection(docs.privacy.ar, 'ملفات تعريف الارتباط', ['نستخدم ملف ارتباط أساسيًا واحدًا لإبقائك مسجّل الدخول. اللغة والمظهر والعملة والمفضلة تُحفظ في متصفحك.']),
+      en: {
+        title: 'Privacy Policy',
+        intro: 'This policy explains what Wasl AI collects, why, and your rights.',
+        sections: [
+          { h: 'What we collect', p: ['Account data: name, email, a salted password hash (never the password itself), role, and preferences.', 'Security data: IP address and browser user agent for each session, and an audit log of sensitive actions.', 'Usage data: for each API request, the model, token counts, cost, status, and latency. We do not store the text of your prompts or the model responses.', 'Billing data: payment amounts and status. Card details are handled by our payment processor and never reach our servers.', 'Support data: the messages you send to support.'] },
+          { h: 'Why', p: ['To run your account, meter and bill usage, prevent fraud and abuse, provide support, and meet legal obligations.'] },
+          { h: 'Who receives it', p: ['Model providers receive the content of the requests you send through the API, which is needed to generate a response. Their own terms apply to that content.', 'Processors we use: hosting and database (Cloudflare), payments (Stripe), and transactional email (Resend). We do not sell personal data.'] },
+          { h: 'Retention', p: ['Account data is kept while your account is active. When you delete your account we revoke your keys and sessions and erase your name, email, and password hash. Billing and ledger records are kept for the period required by tax law.'] },
+          { h: 'Your rights', p: ['You can view and update your profile, export your usage as CSV, and delete your account from the dashboard. For any other request, contact us.', `Contact: ${CONTACT}`] },
+          { h: 'Cookies', p: ['We use a single essential cookie to keep you signed in. Language, theme, currency, and favourites are stored in your browser.'] },
+        ],
+      },
+      ar: {
+        title: 'سياسة الخصوصية',
+        intro: 'توضح هذه السياسة ما تجمعه وصل AI ولماذا، وحقوقك.',
+        sections: [
+          { h: 'ما نجمعه', p: ['بيانات الحساب: الاسم والبريد وتجزئة مملّحة لكلمة المرور (لا نحفظ كلمة المرور نفسها) والدور والتفضيلات.', 'بيانات الأمان: عنوان IP ومعرّف المتصفح لكل جلسة، وسجل تدقيق للإجراءات الحساسة.', 'بيانات الاستخدام: لكل طلب API نحفظ النموذج وعدد الرموز والتكلفة والحالة وزمن الاستجابة. لا نحفظ نص طلباتك ولا ردود النماذج.', 'بيانات الفوترة: مبالغ الدفع وحالته. بيانات البطاقات يعالجها مزوّد الدفع ولا تصل إلى خوادمنا.', 'بيانات الدعم: الرسائل التي ترسلها لفريق الدعم.'] },
+          { h: 'لماذا', p: ['لتشغيل حسابك، واحتساب الاستخدام وفوترته، ومنع الاحتيال والإساءة، وتقديم الدعم، والوفاء بالالتزامات القانونية.'] },
+          { h: 'من يتلقى البيانات', p: ['يتلقى مزوّدو النماذج محتوى الطلبات التي ترسلها عبر الواجهة لأنه لازم لتوليد الرد، وتنطبق شروطهم على هذا المحتوى.', 'المعالجون الذين نستخدمهم: الاستضافة وقاعدة البيانات (Cloudflare)، والدفع (Stripe)، والبريد (Resend). لا نبيع البيانات الشخصية.'] },
+          { h: 'مدة الاحتفاظ', p: ['نحتفظ ببيانات الحساب ما دام فعّالًا. عند حذف الحساب نلغي المفاتيح والجلسات ونمحو الاسم والبريد وتجزئة كلمة المرور، ونحتفظ بسجلات الفوترة للمدة التي يفرضها قانون الضرائب.'] },
+          { h: 'حقوقك', p: ['يمكنك عرض ملفك وتعديله، وتصدير استخدامك بصيغة CSV، وحذف حسابك من لوحة التحكم. لأي طلب آخر تواصل معنا.', `للتواصل: ${CONTACT}`] },
+          { h: 'ملفات تعريف الارتباط', p: ['نستخدم ملف ارتباط أساسيًا واحدًا لإبقائك مسجّل الدخول. اللغة والمظهر والعملة والمفضلة تُحفظ في متصفحك.'] },
+        ],
+      },
     },
   },
 };
