@@ -263,8 +263,19 @@ describe('ADM-AI-02 gate (PRS.md, PR 45)', () => {
     for (let i = 0; i < 5; i++) expect((await call(a.cookie, 'get_kpi_summary')).status).toBe(429);
     const limited = (await aiRows(a.userId)).filter(r => r.reason === 'rate_limited');
     expect(limited).toHaveLength(1);
-    expect(limited[0]).toMatchObject({ result: 'denied', targetId: 'get_kpi_summary' });
-    expect(limited[0].metaObj).toMatchObject({ source: 'ai', call_id: expect.any(String), limit: LIMITS.requestsPer10Min });
+    expect(limited[0]).toMatchObject({ result: 'denied', targetId: 'admin.ai.tools' });
+    expect(limited[0].metaObj).toMatchObject({ source: 'ai', call_id: expect.any(String), tool: 'get_kpi_summary', limit: LIMITS.requestsPer10Min });
+  });
+
+  it('a 429 flood with made-up tool names still writes one audit row (dedupe is actor + route) and no made-up name is stored', async () => {
+    const a = await makeUser({ role: 'admin' });
+    for (let i = 0; i < LIMITS.requestsPer10Min; i++) await call(a.cookie, 'get_kpi_summary');
+    for (let i = 0; i < 6; i++) expect((await call(a.cookie, 'fake_tool_' + i)).status).toBe(429);
+    const limited = (await aiRows(a.userId)).filter(r => r.reason === 'rate_limited');
+    expect(limited).toHaveLength(1);
+    expect(limited[0]).toMatchObject({ targetId: 'admin.ai.tools' });
+    expect(limited[0].metaObj).toMatchObject({ tool: 'unknown' });
+    expect(JSON.stringify(limited)).not.toContain('fake_tool_');
   });
 
   it('daily cap: the 201st call of the UTC day is 429 rate_limited with reset_at at the next day boundary, and audited', async () => {

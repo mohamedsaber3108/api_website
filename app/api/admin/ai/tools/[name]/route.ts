@@ -10,6 +10,9 @@ import { rateLimit } from '../../../../../../lib/server/ratelimit';
 
 export const dynamic = 'force-dynamic';
 
+/** The 429 audit target: one per route, so the dedupe key is actor + route. */
+const RATE_TARGET = { type: 'ai_tool', id: 'admin.ai.tools' };
+
 /**
  * Calls one read tool directly (no model). Order: kill switch (503), same origin, staff + MFA, rate limit (30 per 10 min per person),
  * unknown tool (404), role not allowed (403), bad input (400), run. Every call writes an audit row (source ai) before the answer
@@ -24,7 +27,8 @@ export const POST = handle<{ name: string }>(async (request, ctx) => {
   const { name } = await ctx.params;
   const meta = { source: 'ai', call_id: callId, ai_run_id: callId };
   // Two limits: 30 per 10 minutes, then 200 per UTC day (contract limits.requestsPerDay). A refused call is audited once a minute
-  // per admin and tool (auditDeniedOnce), so a flood cannot fill the audit log.
+  // per admin and route (auditDeniedOnce keyed on the fixed target RATE_TARGET, never the name from the URL), so a flood of made-up
+  // tool names cannot fill the audit log. Only a known tool name goes into meta.
   const now = new Date();
   const nextDay = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
   const limits: { key: string; limit: number; window: number; resetAt: (retry: number) => number }[] = [
@@ -37,7 +41,7 @@ export const POST = handle<{ name: string }>(async (request, ctx) => {
     } catch (e) {
       if (!(e instanceof HttpError) || e.status !== 429) throw e;
       const resetAt = new Date(l.resetAt(Number(e.extra.retry_after) || 1)).toISOString();
-      await auditDeniedOnce(request, p.userId, 'admin.ai_tool', { type: 'ai_tool', id: name.slice(0, 64) }, 'rate_limited', { actorRole: p.role }, { ...meta, limit: l.limit, reset_at: resetAt });
+      await auditDeniedOnce(request, p.userId, 'admin.ai_tool', RATE_TARGET, 'rate_limited', { actorRole: p.role }, { ...meta, tool: findTool(name) ? name : 'unknown', limit: l.limit, reset_at: resetAt });
       return aiError(429, 'rate_limited', callId, { reset_at: resetAt }, e.headers);
     }
   }
