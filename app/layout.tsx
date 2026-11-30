@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./entrance.css";
 import "./semantics.css";
 import { langDir } from "../lib/lang";
 import { serverLang } from "./lang-server";
