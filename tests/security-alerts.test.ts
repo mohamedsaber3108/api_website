@@ -4,13 +4,15 @@ import { getDb } from '../db';
 import { engineOutbox } from '../db/schema';
 import { audit } from '../lib/server/audit';
 import { LOGIN_FAILURE_LIMIT, webhookReplay } from '../lib/server/security-alerts';
+import { setAutoDeliver } from '../lib/engines/outbox';
 import { renderNotice } from '../lib/server/mail-templates';
-import { makeUser, startDb } from './helpers/db';
+import * as login from '../app/api/auth/login/route';
+import { makeUser, req, startDb } from './helpers/db';
 
 // SE-16 alert rules: audit patterns become security.alert outbox rows, once per bucket, never with an e-mail.
 let h: Awaited<ReturnType<typeof startDb>>;
-beforeAll(async () => { h = await startDb(); });
-afterAll(async () => { await h.dispose(); });
+beforeAll(async () => { h = await startDb(); setAutoDeliver(false); });
+afterAll(async () => { setAutoDeliver(true); await h.dispose(); });
 const alerts = async () => (await getDb().select().from(engineOutbox).where(like(engineOutbox.event, 'security.alert'))).map(r => ({ id: r.id, p: JSON.parse(r.payloadJson) }));
 
 describe('security alert rules (SE-16)', () => {
@@ -59,5 +61,19 @@ describe('security alert rules (SE-16)', () => {
       expect(m.html).toContain(lang === 'ar' ? 'dir="rtl"' : 'dir="ltr"');
     }
     expect(renderNotice('security_alert', 'en', { link: 'x', rule: 'privilege_change', ref: '<script>' }).html).not.toContain('<script>');
+  });
+});
+
+describe('through the real login route', () => {
+  it('six wrong passwords for one account raise the alert before the 8-try cap answers 429', async () => {
+    const u = await makeUser({ email: 'target-login@example.test' });
+    const statuses: number[] = [];
+    for (let i = 0; i < LOGIN_FAILURE_LIMIT; i++) {
+      const r = await login.POST(req('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: u.email, password: 'wrong-password-' + i }) }), { params: Promise.resolve({}) });
+      statuses.push(r.status);
+    }
+    expect(statuses.every(s => s === 401 || s === 400)).toBe(true);
+    expect(LOGIN_FAILURE_LIMIT).toBeLessThan(8);
+    expect((await alerts()).filter(a => a.p.rule === 'login_failures' && a.p.count === LOGIN_FAILURE_LIMIT).length).toBeGreaterThanOrEqual(1);
   });
 });
