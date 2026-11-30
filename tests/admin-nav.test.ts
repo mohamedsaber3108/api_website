@@ -17,7 +17,7 @@ describe('admin nav (AD-01)', () => {
     expect(ids('customer')).toEqual([]);
     expect(ids(null)).toEqual([]);
     expect(ids('support')).toEqual(['overview', 'tickets', 'incidents', 'engines', 'quality']);
-    expect(ids('admin')).toEqual(['overview', 'users', 'approvals', 'tickets', 'models', 'settings', 'incidents', 'engines', 'quality']);
+    expect(ids('admin')).toEqual(['overview', 'users', 'approvals', 'tickets', 'models', 'settings', 'incidents', 'engines', 'quality', 'roles']);
     expect(ids('super_admin')).toEqual(ADMIN_SECTIONS.map(s => s.id));
   });
   it('every section has an Arabic and an English label', () => {
