@@ -53,6 +53,8 @@ describe('FX-09: text on the orange buttons and the CTA band (AA 4.5:1)', () => 
   it('white text on the final orange band passes', () => {
     const bg = /\.cta-section\{[^}]*background:(#[0-9a-f]{6})/.exec(css)![1];
     expect(ratio('#ffffff', bg)).toBeGreaterThanOrEqual(4.5);
+    // every hex text colour inside the band passes on it too
+    for (const m of css.matchAll(/\.cta-[a-z-]+[^{}]*\{[^{}]*(?:^|;)color:(#[0-9a-f]{6})/g)) expect(ratio(m[1], bg), m[0].slice(0, 40)).toBeGreaterThanOrEqual(4.5);
   });
 });
 
