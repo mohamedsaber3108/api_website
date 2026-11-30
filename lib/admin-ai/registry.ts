@@ -19,7 +19,7 @@ import { usageSummary } from '../server/usage';
  * get_engines_status is left out: lib/engines is not on main yet.
  */
 export const CONTRACT_VERSION = '1.0.0';
-export const LIMITS = { maxRowsPerRead: 50, requestsPer10Min: 30 } as const;
+export const LIMITS = { maxRowsPerRead: 50, requestsPer10Min: 30, requestsPerDay: 200 } as const;
 
 export type ToolDef = {
   name: string;
