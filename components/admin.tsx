@@ -1,6 +1,6 @@
 'use client';
 import { Fragment, useCallback, useEffect, useState } from 'react';
-import { Activity, Cpu, FileClock, LayoutDashboard, LifeBuoy, Puzzle, ShieldCheck, SlidersHorizontal, Users } from 'lucide-react';
+import { Activity, Cpu, FileClock, Gauge, LayoutDashboard, LifeBuoy, Puzzle, ShieldCheck, SlidersHorizontal, Users } from 'lucide-react';
 import { api, ApiError, errorMessage, usd, type SessionInfo } from '../lib/client-api';
 import { approvalCodeMessage } from '../lib/admin-error';
 import StateView, { useAdminLoad } from './ui/state-view';
@@ -14,7 +14,7 @@ import DataTable from './data-table';
 import { fmtNum, type Lang } from '../lib/format';
 
 type Tab = AdminSectionId;
-const ICONS: Record<AdminSectionId, typeof Users> = { overview: LayoutDashboard, users: Users, approvals: ShieldCheck, tickets: LifeBuoy, models: Cpu, settings: SlidersHorizontal, incidents: Activity, engines: Puzzle, audit: FileClock };
+const ICONS: Record<AdminSectionId, typeof Users> = { overview: LayoutDashboard, users: Users, approvals: ShieldCheck, tickets: LifeBuoy, models: Cpu, settings: SlidersHorizontal, incidents: Activity, engines: Puzzle, audit: FileClock, quality: Gauge };
 type Overview = { users: { total: number; last30Days: number }; activeKeys: number; openTickets: number; revenueLast30DaysMinor: number; usageLast30Days: { requests: number; billedMicroUsd: number; providerMicroUsd: number }; customerCreditsOutstandingMicroUsd: number; recentSignups: { id: string; email: string; name: string | null; createdAt: number }[]; period?: { days: number; since: number; generatedAt: number }; funnel?: { registered: number; verified: number; withKey: number; firstCall: number; paid: number }; rates?: { refund: number | null; callFailure: number | null } };
 type User = { id: string; email: string; name: string | null; role: string; status: string; provider: string; emailVerified: boolean; createdAt: number; lastLoginAt: number | null; balanceMicroUsd: number };
 type Ticket = { id: string; email: string; name: string; subject: string; status: string; priority: string; createdAt: number; updatedAt: number | null };
@@ -61,6 +61,7 @@ export default function AdminConsole({ lang, session, path, onNavigate }: { lang
         {tab === 'settings' && <SettingsTab tr={tr} fmt={fmt} />}
         {tab === 'incidents' && <IncidentsTab tr={tr} fmt={fmt} canEdit={isAdmin} />}
         {tab === 'engines' && <EnginesTab tr={tr} fmt={fmt} />}
+        {tab === 'quality' && <QualityTab tr={tr} fmt={fmt} />}
         {tab === 'audit' && (isSuper ? <AuditTab tr={tr} fmt={fmt} /> : <div className="dash-panel"><h3>{tr('سجل التدقيق', 'Audit log')}</h3><p className="muted" role="status">{tr('سجل التدقيق للمديرين الأعلى فقط.', 'The audit log is for super admins only.')}</p></div>)}
       </div></section></main>;
 }
@@ -87,6 +88,40 @@ function EnginesTab({ tr, fmt }: P) {
   return <div className="dash-panel"><div className="panel-head"><h3>{tr('المحركات', 'Engines')}</h3></div>
     <StateView r={er} tr={tr} fmt={fmt} emptyText={tr('لا توجد محركات.', 'No engines.')}><DataTable caption={tr('المحركات', 'Engines')} heads={[tr('المحرك', 'Engine'), tr('الإصدار', 'Version'), tr('الحالة', 'State'), tr('آخر نجاح', 'Last OK'), tr('آخر خطأ', 'Last error'), tr('الأحداث', 'Events')]}>{list.map(e => <tr key={e.name}><th scope="row"><b lang="en">{e.name}</b><br /><small lang="en">{e.description}</small></th><td><bdi dir="ltr">{e.version}</bdi></td><td>{e.enabled ? tr('مفعّل', 'Enabled') : tr('معطّل', 'Disabled')}</td><td>{e.health.last_ok_at ? fmt(Date.parse(e.health.last_ok_at)) : '-'}</td><td><bdi dir="ltr">{e.health.last_error ?? '-'}</bdi></td><td><bdi dir="ltr">{e.subscribed_events.join(', ') || '-'}</bdi></td></tr>)}</DataTable></StateView>
     <p className="muted">{tr('الحالة لكل نسخة خادم وتبدأ من جديد عند إعادة التشغيل.', 'Health is per server instance and resets on restart.')}</p></div>;
+}
+
+/** AD-16 Quality and bugs: is the site really up, which release runs, what is broken now. A 200 alone is not proof,
+ * so one row reads real data (the model catalog). Read-only; it uses the public health route, the models route and incidents. */
+type Health = { status: string; database: string; inference: string; billing: string; email: string; version: string };
+type Quality = { health: Health | null; healthHttp: number | null; models: number | null; open: Incident[] };
+export async function loadQuality(get: typeof fetch = fetch, call: typeof api = api): Promise<Quality> {
+  const health = await get('/api/v1/health', { cache: 'no-store' }).then(async r => ({ http: r.status, body: (await r.json().catch(() => null)) as Health | null })).catch(() => ({ http: null, body: null }));
+  const models = await call<{ meta?: { total?: number } }>('/api/v1/models?limit=1').then(d => (typeof d.meta?.total === 'number' ? d.meta.total : null)).catch(() => null);
+  const { incidents } = await call<{ incidents: Incident[] }>('/api/admin/incidents');
+  return { health: health.body, healthHttp: health.http, models, open: incidents.filter(i => i.resolvedAt == null) };
+}
+function QualityTab({ tr, fmt }: P) {
+  const fetchQuality = useCallback(() => loadQuality(), []);
+  const q = useAdminLoad(fetchQuality);
+  const n = (x: number) => fmtNum(x, tr('ar', 'en') as Lang);
+  const h = q.data?.health ?? null;
+  const word = (v: string | undefined) => v === 'ok' || v === 'available' ? tr('يعمل', 'Working') : v === 'not_configured' ? tr('غير مُعدّ', 'Not set up') : v ? tr('متعطّل', 'Down') : tr('لا رد', 'No answer');
+  const sha = h?.version && h.version !== 'unknown' ? h.version : null;
+  const rows: [string, React.ReactNode, string][] = q.data ? [
+    [tr('الخادم', 'Server'), <>{word(h?.status)} <small className="muted">(<bdi dir="ltr">HTTP {q.data.healthHttp ?? '-'}</bdi>)</small></>, tr('مسار الصحة /api/v1/health', 'Health route /api/v1/health')],
+    [tr('قاعدة البيانات', 'Database'), word(h?.database), tr('استعلام فعلي على القاعدة', 'A real query on the database')],
+    [tr('فحص وظيفي', 'Functional check'), q.data.models == null ? tr('فشل: الكتالوج لم يرد', 'Failed: the catalog did not answer') : tr(n(q.data.models) + ' نموذجًا في الكتالوج', n(q.data.models) + ' models in the catalog'), tr('رد 200 وحده ليس دليلًا، لذا نقرأ بيانات حقيقية', 'A 200 alone is not proof, so this reads real data')],
+    [tr('الإصدار المنشور', 'Deployed version'), sha ? <bdi dir="ltr"><code>{sha}</code></bdi> : tr('غير معروف: النشر لم يسجّل الإصدار', 'Unknown: the release did not record it'), tr('أول 12 حرفًا من الـ commit', 'First 12 characters of the commit')],
+    [tr('الاستدلال والفوترة والبريد', 'Inference, billing, e-mail'), <>{word(h?.inference)} · {word(h?.billing)} · {word(h?.email)}</>, tr('مفعّل أم غير مُعدّ في هذه البيئة', 'Set up or not in this environment')],
+    [tr('آخر تشغيل للاختبارات', 'Last test run'), tr('غير محفوظ في التطبيق بعد', 'Not stored in the app yet'), tr('نتيجة الاختبارات في كل PR تحت Local CI', 'Each PR records its test result under Local CI')],
+  ] : [];
+  const open = q.data?.open ?? [];
+  return <div className="dash-panel"><div className="panel-head"><h3>{tr('الجودة والأعطال', 'Quality and bugs')}</h3><button type="button" className="pill-link" onClick={() => { void q.reload(); }}>{tr('افحص الآن', 'Check now')}</button></div>
+    <StateView r={q} tr={tr} fmt={fmt}><DataTable caption={tr('فحوص الجودة', 'Quality checks')} heads={[tr('الفحص', 'Check'), tr('النتيجة', 'Result'), tr('ما يقيسه', 'What it measures')]}>{rows.map(([k, v, d]) => <tr key={k}><th scope="row">{k}</th><td>{v}</td><td><small className="muted">{d}</small></td></tr>)}</DataTable>
+      <h4>{tr('حوادث مفتوحة', 'Open incidents')} ({n(open.length)})</h4>
+      {open.length === 0 ? <p className="muted" role="status">{tr('لا توجد حوادث مفتوحة.', 'No open incidents.')}</p> : <ul>{open.map(i => <li key={i.id}><b>{i.title}</b> <small className="muted">· {i.severity} · {fmt(i.createdAt)}</small></li>)}</ul>}
+      {q.updatedAt && <p className="muted">{tr('آخر فحص', 'Last checked')}: {fmt(q.updatedAt)}</p>}
+    </StateView></div>;
 }
 
 type Funnel = NonNullable<Overview['funnel']>;
