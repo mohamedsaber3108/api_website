@@ -1,6 +1,6 @@
 /** Admin sections (AD-01). Pure data, no React. The server routes still enforce every role; this only decides what the UI shows. */
 export type AdminRole = 'customer' | 'support' | 'admin' | 'super_admin';
-export type AdminSectionId = 'overview' | 'users' | 'approvals' | 'tickets' | 'models' | 'settings' | 'incidents' | 'engines' | 'quality' | 'audit';
+export type AdminSectionId = 'overview' | 'users' | 'approvals' | 'tickets' | 'models' | 'settings' | 'incidents' | 'engines' | 'quality' | 'prices' | 'audit';
 export type AdminSection = { id: AdminSectionId; ar: string; en: string; minRole: Exclude<AdminRole, 'customer'> };
 
 const RANK: Record<AdminRole, number> = { customer: 0, support: 1, admin: 2, super_admin: 3 };
@@ -8,7 +8,8 @@ const RANK: Record<AdminRole, number> = { customer: 0, support: 1, admin: 2, sup
 /**
  * minRole mirrors app/api/admin/*: overview, tickets, incidents (read) allow support;
  * users, requests, models, settings (flags) need admin; audit needs super_admin.
- * shortcut: Usage and Prices have an API but no UI tab yet; add a section here when the tab exists.
+ * prices (read-only view of /api/admin/prices) needs super_admin, like the route.
+ * shortcut: Usage has an API but no UI tab yet; add a section here when the tab exists.
  */
 export const ADMIN_SECTIONS: readonly AdminSection[] = [
   { id: 'overview', ar: 'نظرة عامة', en: 'Overview', minRole: 'support' },
@@ -20,6 +21,7 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   { id: 'incidents', ar: 'الحوادث', en: 'Incidents', minRole: 'support' },
   { id: 'engines', ar: 'المحركات', en: 'Engines', minRole: 'support' },
   { id: 'quality', ar: 'الجودة والأعطال', en: 'Quality and bugs', minRole: 'support' },
+  { id: 'prices', ar: 'الباقات والأسعار', en: 'Packages and prices', minRole: 'super_admin' },
   { id: 'audit', ar: 'سجل التدقيق', en: 'Audit log', minRole: 'super_admin' },
 ];
 

@@ -1,6 +1,6 @@
 'use client';
 import { Fragment, useCallback, useEffect, useState } from 'react';
-import { Activity, Cpu, FileClock, Gauge, LayoutDashboard, LifeBuoy, Puzzle, ShieldCheck, SlidersHorizontal, Users } from 'lucide-react';
+import { Activity, Cpu, FileClock, Gauge, LayoutDashboard, Package, LifeBuoy, Puzzle, ShieldCheck, SlidersHorizontal, Users } from 'lucide-react';
 import { api, ApiError, errorMessage, usd, type SessionInfo } from '../lib/client-api';
 import { approvalCodeMessage } from '../lib/admin-error';
 import StateView, { useAdminLoad } from './ui/state-view';
@@ -11,10 +11,10 @@ import SessionTimeout from './session-timeout';
 import ConfirmDialog from './confirm-dialog';
 import { pathForSection, resolveSection, sectionsFor, type AdminSectionId } from '../lib/admin-nav';
 import DataTable from './data-table';
-import { fmtNum, type Lang } from '../lib/format';
+import { fmtAmount, fmtNum, type Lang } from '../lib/format';
 
 type Tab = AdminSectionId;
-const ICONS: Record<AdminSectionId, typeof Users> = { overview: LayoutDashboard, users: Users, approvals: ShieldCheck, tickets: LifeBuoy, models: Cpu, settings: SlidersHorizontal, incidents: Activity, engines: Puzzle, audit: FileClock, quality: Gauge };
+const ICONS: Record<AdminSectionId, typeof Users> = { overview: LayoutDashboard, users: Users, approvals: ShieldCheck, tickets: LifeBuoy, models: Cpu, settings: SlidersHorizontal, incidents: Activity, engines: Puzzle, audit: FileClock, quality: Gauge, prices: Package };
 type Overview = { users: { total: number; last30Days: number }; activeKeys: number; openTickets: number; revenueLast30DaysMinor: number; usageLast30Days: { requests: number; billedMicroUsd: number; providerMicroUsd: number }; customerCreditsOutstandingMicroUsd: number; recentSignups: { id: string; email: string; name: string | null; createdAt: number }[]; period?: { days: number; since: number; generatedAt: number }; funnel?: { registered: number; verified: number; withKey: number; firstCall: number; paid: number }; rates?: { refund: number | null; callFailure: number | null } };
 type User = { id: string; email: string; name: string | null; role: string; status: string; provider: string; emailVerified: boolean; createdAt: number; lastLoginAt: number | null; balanceMicroUsd: number };
 type Ticket = { id: string; email: string; name: string; subject: string; status: string; priority: string; createdAt: number; updatedAt: number | null };
@@ -62,6 +62,7 @@ export default function AdminConsole({ lang, session, path, onNavigate }: { lang
         {tab === 'incidents' && <IncidentsTab tr={tr} fmt={fmt} canEdit={isAdmin} />}
         {tab === 'engines' && <EnginesTab tr={tr} fmt={fmt} />}
         {tab === 'quality' && <QualityTab tr={tr} fmt={fmt} />}
+        {tab === 'prices' && (isSuper ? <PricesTab tr={tr} fmt={fmt} /> : <div className="dash-panel"><h3>{tr('الباقات والأسعار', 'Packages and prices')}</h3><p className="muted" role="status">{tr('الأسعار للمديرين الأعلى فقط.', 'Prices are for super admins only.')}</p></div>)}
         {tab === 'audit' && (isSuper ? <AuditTab tr={tr} fmt={fmt} /> : <div className="dash-panel"><h3>{tr('سجل التدقيق', 'Audit log')}</h3><p className="muted" role="status">{tr('سجل التدقيق للمديرين الأعلى فقط.', 'The audit log is for super admins only.')}</p></div>)}
       </div></section></main>;
 }
@@ -125,6 +126,27 @@ function QualityTab({ tr, fmt }: P) {
       {q.data?.capped && <p className="muted">{tr('القائمة تقرأ أحدث 50 حادثة فقط؛ قد توجد حادثة مفتوحة أقدم في تبويب الحوادث.', 'This list reads the newest 50 incidents only; an older open one may be in the Incidents tab.')}</p>}
       {q.updatedAt && <p className="muted">{tr('آخر فحص', 'Last checked')}: {fmt(q.updatedAt)}</p>}
     </StateView></div>;
+}
+
+/** O19-10e / O19-11e: the credit packages and their price in each currency, read from price_points (the same rows checkout
+ * uses). Read-only for now: a price change still goes through PUT /api/admin/prices (fresh MFA, 50% confirm, audit). */
+type AdminPricePoint = { id: string; packageId: string; currency: string; amountMinor: number; credits: number; active: boolean; updatedAt: number; updatedBy: string | null };
+export function pricesByPackage(rows: AdminPricePoint[]): { packageId: string; prices: AdminPricePoint[] }[] {
+  const order = ['USD', 'EGP', 'SAR'];
+  // Smallest package first (credits are micro-USD of credit), like the checkout list.
+  const size = (id: string) => Math.min(...rows.filter(r => r.packageId === id).map(r => r.credits));
+  const ids = [...new Set(rows.map(r => r.packageId))].sort((a, b) => size(a) - size(b) || a.localeCompare(b));
+  return ids.map(packageId => ({ packageId, prices: rows.filter(r => r.packageId === packageId).sort((a, b) => order.indexOf(a.currency) - order.indexOf(b.currency)) }));
+}
+function PricesTab({ tr, fmt }: P) {
+  const fetchPrices = useCallback(() => api<{ allowedCurrencies: string[]; prices: AdminPricePoint[] }>('/api/admin/prices'), []);
+  const pr = useAdminLoad(fetchPrices, d => d.prices.length === 0);
+  const lang = tr('ar', 'en') as Lang;
+  const groups = pricesByPackage(pr.data?.prices ?? []);
+  const missing = (g: { prices: AdminPricePoint[] }) => (pr.data?.allowedCurrencies ?? []).filter(c => !g.prices.some(p => p.currency === c && p.active));
+  return <div className="dash-panel"><div className="panel-head"><h3>{tr('الباقات والأسعار', 'Packages and prices')}</h3></div>
+    <p className="muted">{tr('هذه هي الأسعار التي تقرؤها صفحة الدفع. لا تحويل عملات: كل سعر مكتوب كما هو. التعديل عبر واجهة الأسعار مع رمز MFA حديث وسجل تدقيق.', 'These are the prices checkout reads. No currency conversion: each price is stored as typed. Changes go through the prices API with a fresh MFA code and an audit row.')}</p>
+    <StateView r={pr} tr={tr} fmt={fmt} emptyText={tr('لا توجد أسعار. صفحة الدفع لن تعرض باقات.', 'No prices. Checkout will show no packages.')}><DataTable caption={tr('الباقات والأسعار', 'Packages and prices')} heads={[tr('الباقة', 'Package'), tr('العملة', 'Currency'), tr('السعر', 'Price'), tr('الرصيد', 'Credits'), tr('الحالة', 'State'), tr('آخر تعديل', 'Last change')]}>{groups.map(g => g.prices.map((p, i) => <tr key={p.id}>{i === 0 && <th scope="row" rowSpan={g.prices.length}><bdi dir="ltr"><code>{g.packageId}</code></bdi>{missing(g).length > 0 && <><br /><small className="muted">{tr('بلا سعر فعّال في', 'No active price in')} <bdi dir="ltr">{missing(g).join(', ')}</bdi></small></>}</th>}<td><bdi dir="ltr">{p.currency}</bdi></td><td><bdi dir="ltr">{fmtAmount(p.amountMinor, p.currency, lang)}</bdi></td><td><bdi dir="ltr">{usd(p.credits)}</bdi> {tr('رصيد', 'credit')}</td><td>{p.active ? tr('فعّال', 'Active') : tr('موقوف', 'Off')}</td><td>{fmt(p.updatedAt)}</td></tr>))}</DataTable></StateView></div>;
 }
 
 type Funnel = NonNullable<Overview['funnel']>;
