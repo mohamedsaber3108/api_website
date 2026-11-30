@@ -5,11 +5,14 @@
    Times are on the animation clock, from when the stylesheet applies. Off under reduced motion. Opacity and translate only, so the hover lift and the floating card keep their own motion. */
 @keyframes intro-rise{from{opacity:0;translate:0 var(--usam-motion-distance-slide)}to{opacity:1;translate:0 0}}
 @keyframes intro-fade{from{opacity:0}to{opacity:1}}
+/* Timing from the kit tokens (motion-tokens.css): each part runs page-fade x 2.4 (600 ms) and starts a whole number of
+   stagger steps (40 ms) after the first; the code card fades over page-fade x 4.8 (1200 ms) from stagger x 12 (480 ms).
+   Under reduced motion the tokens are 0.01 ms, and the guard below turns the intro off as well. */
 @media (prefers-reduced-motion:no-preference){
-  html:not([data-intro="done"]) .hero:not([data-intro="done"]) .eyebrow{animation:intro-rise 600ms var(--usam-motion-easing-standard) 0ms both}
-  html:not([data-intro="done"]) .hero:not([data-intro="done"]) h1{animation:intro-rise 600ms var(--usam-motion-easing-standard) 120ms both}
-  html:not([data-intro="done"]) .hero:not([data-intro="done"]) .hero-copy>p{animation:intro-rise 600ms var(--usam-motion-easing-standard) 300ms both}
-  html:not([data-intro="done"]) .hero:not([data-intro="done"]) .hero-actions{animation:intro-rise 600ms var(--usam-motion-easing-standard) 450ms both}
-  html:not([data-intro="done"]) .hero:not([data-intro="done"]) .hero-proof{animation:intro-rise 600ms var(--usam-motion-easing-standard) 600ms both}
-  html:not([data-intro="done"]) .hero:not([data-intro="done"]) .hero-art{animation:intro-fade 1200ms var(--usam-motion-easing-standard) 500ms both}
+  html:not([data-intro="done"]) .hero:not([data-intro="done"]) .eyebrow{animation:intro-rise calc(var(--usam-motion-duration-page-fade) * 2.4) var(--usam-motion-easing-standard) calc(var(--usam-motion-duration-stagger) * 0) both}
+  html:not([data-intro="done"]) .hero:not([data-intro="done"]) h1{animation:intro-rise calc(var(--usam-motion-duration-page-fade) * 2.4) var(--usam-motion-easing-standard) calc(var(--usam-motion-duration-stagger) * 3) both}
+  html:not([data-intro="done"]) .hero:not([data-intro="done"]) .hero-copy>p{animation:intro-rise calc(var(--usam-motion-duration-page-fade) * 2.4) var(--usam-motion-easing-standard) calc(var(--usam-motion-duration-stagger) * 8) both}
+  html:not([data-intro="done"]) .hero:not([data-intro="done"]) .hero-actions{animation:intro-rise calc(var(--usam-motion-duration-page-fade) * 2.4) var(--usam-motion-easing-standard) calc(var(--usam-motion-duration-stagger) * 11) both}
+  html:not([data-intro="done"]) .hero:not([data-intro="done"]) .hero-proof{animation:intro-rise calc(var(--usam-motion-duration-page-fade) * 2.4) var(--usam-motion-easing-standard) calc(var(--usam-motion-duration-stagger) * 15) both}
+  html:not([data-intro="done"]) .hero:not([data-intro="done"]) .hero-art{animation:intro-fade calc(var(--usam-motion-duration-page-fade) * 4.8) var(--usam-motion-easing-standard) calc(var(--usam-motion-duration-stagger) * 12) both}
 }

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { introCookie, introSeenFromCookieHeader } from '../lib/intro';
+import { legalDoc } from '../components/legal';
+import { LEGAL_VERSIONS } from '../lib/legal-versions';
 
 // FX-07: hero intro. Reads the CSS and the app source as text.
 const root = path.resolve(__dirname, '..');
@@ -24,11 +26,20 @@ describe('hero intro (FX-07)', () => {
     for (const line of rules.split('\n').filter(l => l.includes('animation'))) expect(line).toContain('.hero:not([data-intro="done"])');
   });
 
-  it('is short: everything has landed by 2 s, and the buttons by 1.1 s', () => {
-    const runs = [...css.matchAll(/(\.[a-z-]+|h1|\.hero-copy>p)\{animation:intro-(?:rise|fade) (\d+)ms [^ ]+ (\d+)ms both\}/g)].map(m => ({ sel: m[1], end: Number(m[2]) + Number(m[3]) }));
+  it('uses only the kit motion tokens, and is short: everything has landed by 2 s, the buttons by 1.1 s', () => {
+    const tokens = read('app/motion-tokens.css');
+    const tok = (name: string) => Number(tokens.match(new RegExp('--usam-motion-duration-' + name + ': (\\d+)ms'))?.[1]);
+    const fade = tok('page-fade');
+    const step = tok('stagger');
+    expect(fade).toBe(250);
+    expect(step).toBe(40);
+    const re = /(\.[a-z-]+|h1|\.hero-copy>p)\{animation:intro-(?:rise|fade) calc\(var\(--usam-motion-duration-page-fade\) \* ([.\d]+)\) var\(--usam-motion-easing-standard\) calc\(var\(--usam-motion-duration-stagger\) \* (\d+)\) both\}/g;
+    const runs = [...css.matchAll(re)].map(m => ({ sel: m[1], end: fade * Number(m[2]) + step * Number(m[3]) }));
     expect(runs.map(r => r.sel)).toEqual(['.eyebrow', 'h1', '.hero-copy>p', '.hero-actions', '.hero-proof', '.hero-art']);
     expect(Math.max(...runs.map(r => r.end))).toBeLessThanOrEqual(2000);
     expect(runs.find(r => r.sel === '.hero-actions')!.end).toBeLessThanOrEqual(1100);
+    const rules = css.slice(css.indexOf('@media'));
+    expect(rules).not.toMatch(/\d+ms/); // no raw times in the rules
   });
 
   it('gives each element its own full animation value, so a later delay is never lost to selector weight', () => {
@@ -60,5 +71,22 @@ describe('hero intro (FX-07)', () => {
     expect(layout).toContain('data-intro={introSeen ? "done" : undefined}');
     expect(css.split('html:not([data-intro="done"]) .hero:not([data-intro="done"])').length - 1).toBe(6);
     expect(app).toContain('document.cookie = introCookie(location.protocol === "https:");');
+  });
+});
+
+describe('privacy page names every cookie (PR 52 Product finding)', () => {
+  const cookieText = (v: string, l: 'ar' | 'en') => {
+    const d = legalDoc('privacy', v, l)!;
+    return d.sections.find(x => x.h === (l === 'en' ? 'Cookies' : 'ملفات تعريف الارتباط'))!.p.join(' ');
+  };
+  it('the current version names wasl_session, wasl_lang and wasl_intro in Arabic and English', () => {
+    expect(LEGAL_VERSIONS.privacy.version).toBe('2026-11-30');
+    expect(LEGAL_VERSIONS.privacy.changes?.en).toBeTruthy();
+    expect(LEGAL_VERSIONS.privacy.changes?.ar).toBeTruthy();
+    for (const l of ['ar', 'en'] as const) for (const c of ['wasl_session', 'wasl_lang', 'wasl_intro']) expect(cookieText('2026-11-30', l)).toContain(c);
+  });
+  it('the earlier version keeps its own words, so the archive shows what was published', () => {
+    expect(cookieText('2026-10-01', 'en')).toBe('We use a single essential cookie to keep you signed in. Language, theme, currency, and favourites are stored in your browser.');
+    expect(cookieText('2026-10-01', 'ar')).not.toContain('wasl_intro');
   });
 });

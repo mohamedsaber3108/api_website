@@ -15,10 +15,18 @@ export type LegalPageId = 'terms' | 'privacy' | 'refund' | 'acceptable-use';
 
 export type LegalEntry = { version: string; effective: string; changes?: { ar: string; en: string } };
 
-/** Per page, newest first. Only one entry per page today. */
+/** Per page, newest first. */
 export const LEGAL_HISTORY: Record<LegalPageId, LegalEntry[]> = {
   terms: [{ version: '2026-10-01', effective: '2026-10-01' }],
-  privacy: [{ version: '2026-10-01', effective: '2026-10-01' }],
+  privacy: [
+    {
+      version: '2026-11-30',
+      effective: '2026-11-30',
+      // Draft by the Lead, factual only; the owner may reword it.
+      changes: { ar: 'قسم ملفات الارتباط يذكر الآن الملفات الثلاثة باسمها ووظيفة كل منها: تسجيل الدخول، واللغة، ومقدمة الصفحة الرئيسية.', en: 'The Cookies section now names the three cookies and what each does: sign-in, language, and the home page intro.' },
+    },
+    { version: '2026-10-01', effective: '2026-10-01' },
+  ],
   refund: [{ version: '2026-10-01', effective: '2026-10-01' }],
   'acceptable-use': [{ version: '2026-10-01', effective: '2026-10-01' }],
 };
