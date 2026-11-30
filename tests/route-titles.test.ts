@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { SITE_NAME, pageTitle } from '../lib/page-title';
+import { SITE_NAME, pageTitle, shouldMoveFocus } from '../lib/page-title';
 
 // FX-02: title per screen, focus to the page heading on a screen change, skip link.
 const root = path.resolve(__dirname, '..');
@@ -21,10 +21,18 @@ describe('route titles and focus (FX-02)', () => {
     expect(app).toContain('}, [page, lang, isAr, t]);');
   });
 
-  it('moves focus to the new page heading on a screen change but not on the first load', () => {
-    expect(app).toContain('if (firstScreen.current) { firstScreen.current = false; return; }');
-    expect(app).toContain('document.querySelector<HTMLElement>("main h1")');
-    expect(app).toContain('h.focus({ preventScroll: true })');
+  it('moves focus only when the screen changed: never on first load or a language switch', () => {
+    expect(shouldMoveFocus(null, 'home')).toBe(false); // first render
+    expect(shouldMoveFocus('home', 'home')).toBe(false); // same screen, e.g. language or theme change
+    expect(shouldMoveFocus('home', 'models')).toBe(true);
+    expect(app).toContain('}, [page]);'); // the focus effect depends on the page only
+    expect(app).toContain('document.querySelector<HTMLElement>("main h1") ?? document.querySelector<HTMLElement>("main")');
+  });
+
+  it('every main element is the skip-link target, and the title covers the staff and support pages', () => {
+    expect(app).not.toMatch(/<main(>| className=)/);
+    expect(app.split('<main id="main"').length - 1).toBeGreaterThan(10);
+    for (const k of ['admin', '"use-cases"', 'support', 'trust', 'status', 'login', 'register']) expect(app).toMatch(new RegExp('nav: \\{[^}]*' + k + ':'));
   });
 
   it('has a skip link first in the page, visible on focus, in both languages', () => {
@@ -32,5 +40,7 @@ describe('route titles and focus (FX-02)', () => {
     expect(css).toMatch(/\.skip-link\{[^}]*top:-60px/);
     expect(css).toMatch(/\.skip-link:focus\{top:8px\}/);
     expect(css).toMatch(/\.skip-link\{[^}]*inset-inline-start:8px/);
+    expect(css).toContain('.skip-link:focus-visible{outline:2px solid var(--focus)');
+    expect(readFileSync(path.join(root, 'app/globals.css'), 'utf8')).toMatch(/:root\{--focus:/);
   });
 });

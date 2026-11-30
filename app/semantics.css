@@ -17,4 +17,5 @@
 /* FX-02: skip link, visible only when focused. */
 .skip-link{position:absolute;inset-inline-start:8px;top:-60px;z-index:100;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:6px;font-weight:700}
 .skip-link:focus{top:8px}
-main h1:focus{outline:none}main h1:focus-visible{outline:2px solid var(--focus);outline-offset:4px}
+main h1:focus,main:focus{outline:none}main h1:focus-visible{outline:2px solid var(--focus);outline-offset:4px}
+.skip-link:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
