@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { introCookie, introSeenFromCookieHeader } from '../lib/intro';
 
 // FX-07: hero intro. Reads the CSS and the app source as text.
 const root = path.resolve(__dirname, '..');
@@ -41,10 +42,23 @@ describe('hero intro (FX-07)', () => {
     expect(css).not.toMatch(/transform/);
   });
 
-  it('can be skipped by any click, key, wheel or touch, and plays once per tab', () => {
+  it('can be skipped by any click, key, wheel or touch', () => {
     expect(app).toContain('const kinds = ["pointerdown", "keydown", "wheel", "touchmove"] as const;');
     expect(app).toContain('el.dataset.intro = "done"');
-    expect(app).toMatch(/sessionStorage\.getItem\("wasl-intro"\) === "1"/);
-    expect(app).toContain('catch { seen = true; }'); // storage blocked: no intro rather than an intro on every view
+    expect(app).toContain('return () => { for (const k of kinds) window.removeEventListener(k, end); };');
+  });
+
+  it('plays once per browser session: a session cookie, read by the server, so a reload starts finished', () => {
+    expect(introCookie(false)).toBe('wasl_intro=1; Path=/; SameSite=Lax');
+    expect(introCookie(true)).toBe('wasl_intro=1; Path=/; SameSite=Lax; Secure');
+    expect(introCookie(true)).not.toMatch(/max-age|expires/i); // ends with the browser session
+    expect(introSeenFromCookieHeader('a=1; wasl_intro=1; wasl_lang=ar')).toBe(true);
+    expect(introSeenFromCookieHeader('wasl_intro=0')).toBe(false);
+    expect(introSeenFromCookieHeader('x_wasl_intro=1')).toBe(false);
+    expect(introSeenFromCookieHeader(null)).toBe(false);
+    const layout = read('app/layout.tsx');
+    expect(layout).toContain('data-intro={introSeen ? "done" : undefined}');
+    expect(css.split('html:not([data-intro="done"]) .hero:not([data-intro="done"])').length - 1).toBe(6);
+    expect(app).toContain('document.cookie = introCookie(location.protocol === "https:");');
   });
 });

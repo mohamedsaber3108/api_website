@@ -11,6 +11,7 @@ import LiveTry from "../components/live-try";
 import AuthPage, { type AuthMode } from "../components/auth";
 import Dashboard from "../components/dashboard";
 import "./intro.css";
+import { introCookie, introSeenFromCookieHeader } from "../lib/intro";
 import AdminConsole from "../components/admin";
 import Legal, { LEGAL_PAGES, legalTitle, type LegalPage } from "../components/legal";
 import { api, type SessionInfo } from "../lib/client-api";
@@ -58,13 +59,16 @@ export default function WaslApp({ initialLang = "ar" }: { initialLang?: Lang }) 
   const { screen, navigate, close } = useRoute();
   const page = screen.page as Page;
   const heroRef = useRef<HTMLElement>(null);
-  // FX-07: the hero intro plays once per tab; any click, key, wheel or touch ends it (intro.css). Layout effect: no flash on a repeat view.
+  // FX-07: the hero intro plays once per browser session (intro.css). Any click, key, wheel or touch ends it. The session
+  // cookie tells the server, so a reload starts with the finished hero (layout.tsx sets data-intro on html). The layout
+  // effect covers a return to home inside the app without a flash. Dev StrictMode runs effects twice, so there the second
+  // run already sees the cookie and the intro ends at once; production runs it once.
   useLayoutEffect(() => {
     const el = heroRef.current;
     if (!el) return;
     const end = () => { el.dataset.intro = "done"; };
-    let seen = false;
-    try { seen = sessionStorage.getItem("wasl-intro") === "1"; sessionStorage.setItem("wasl-intro", "1"); } catch { seen = true; }
+    const seen = introSeenFromCookieHeader(document.cookie);
+    document.cookie = introCookie(location.protocol === "https:");
     if (seen) { end(); return; }
     const kinds = ["pointerdown", "keydown", "wheel", "touchmove"] as const;
     for (const k of kinds) window.addEventListener(k, end, { once: true, passive: true });
