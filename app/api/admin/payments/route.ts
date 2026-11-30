@@ -30,7 +30,7 @@ export const GET = handle(async request => {
   const rows = await db.select({
     id: payments.id, userId: payments.userId, email: accounts.email, provider: payments.provider,
     amountMinor: payments.amountMinor, currency: payments.currency, creditMicroUsd: payments.creditMicroUsd,
-    refundedMinor: payments.refundedMinor, status: payments.status, createdAt: payments.createdAt, completedAt: payments.completedAt,
+    refundedMinor: payments.refundedMinor, status: payments.status, createdAt: payments.createdAt,
   }).from(payments).leftJoin(accounts, eq(accounts.userId, payments.userId))
     .where(conds.length ? and(...conds) : undefined).orderBy(desc(payments.createdAt)).limit(q.limit);
   const since = Date.now() - 30 * 86_400_000;
