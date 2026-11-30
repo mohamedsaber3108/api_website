@@ -39,6 +39,7 @@ describe('admin payments (AD-10)', () => {
     expect(mine[1]).toMatchObject({ email: u.email, status: 'partially_refunded', refundedMinor: 250, test: false, provider: 'stripe' });
     expect(mine[0].test).toBe(true);
     expect(JSON.stringify(b)).not.toContain('SECRET');
+    expect(Object.keys(b.payments[0])).not.toContain('completedAt'); // unused by the tab, so not sent
     expect(b.counts).toMatchObject({ paid: expect.any(Number), pending: expect.any(Number), partially_refunded: expect.any(Number) });
     expect(b.counts.partially_refunded).toBeGreaterThanOrEqual(1);
     expect(b.testCounts.pending).toBeGreaterThanOrEqual(1);
@@ -86,5 +87,15 @@ describe('admin payments (AD-10)', () => {
     const p2 = await (await get(a.cookie, '?limit=2&before=' + p1.nextBefore)).json();
     expect(p2.payments.map((p: { id: string }) => p.id)).toEqual(['pay-ad10-p2', 'pay-ad10-p3']);
     expect((await get(a.cookie, '?limit=500')).status).toBe(400);
+  });
+
+  it('says No payments yet when the filter is All, credit shows in the page language, and the comment names the real billing gate', () => {
+    const admin = readFileSync(path.resolve(__dirname, '../components/admin.tsx'), 'utf8');
+    const tab = admin.slice(admin.indexOf('/** AD-10 / O19-11d'), admin.indexOf('/** AD-07 / O19-11c: read-only roles catalogue.'));
+    expect(tab).toContain("emptyText={status ? tr('لا توجد مدفوعات بهذه الحالة.', 'No payments with this status.') : tr('لا توجد مدفوعات بعد.', 'No payments yet.')}");
+    expect(tab).toContain("fmtAmount(Math.round(p.creditMicroUsd / 10_000), 'USD', lang)");
+    expect(tab).not.toContain('usd(p.creditMicroUsd)');
+    expect(tab).toContain('PAYMENT_PROVIDER plus the Stripe keys');
+    expect(tab).not.toContain('PAYMENTS_ENABLED');
   });
 });

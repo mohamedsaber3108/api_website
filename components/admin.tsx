@@ -131,9 +131,9 @@ function QualityTab({ tr, fmt }: P) {
     </StateView></div>;
 }
 
-/** AD-10 / O19-11d: payments, read-only (GET /api/admin/payments). No refund or change button: payments stay stubbed and
- * PAYMENTS_ENABLED stays off. Stub-provider rows are labelled test data, so they never read as real money. */
-type AdminPayment = { id: string; userId: string; email: string | null; provider: string; amountMinor: number; currency: string; creditMicroUsd: number; refundedMinor: number; status: string; createdAt: number; completedAt: number | null; test: boolean };
+/** AD-10 / O19-11d: payments, read-only (GET /api/admin/payments). No refund or change button.
+ * Billing is gated by PAYMENT_PROVIDER plus the Stripe keys (lib/server/config.ts paymentProvider); this tab never changes it. Stub-provider rows are labelled test data, so they never read as real money. */
+type AdminPayment = { id: string; userId: string; email: string | null; provider: string; amountMinor: number; currency: string; creditMicroUsd: number; refundedMinor: number; status: string; createdAt: number; test: boolean };
 type PaymentsInfo = { provider: 'stripe' | 'stub' | null; period: { days: number; since: number }; counts: Record<string, number>; testCounts: Record<string, number>; payments: AdminPayment[]; nextBefore: number | null };
 export const PAYMENT_STATUS_TEXT: Record<string, [string, string]> = {
   pending: ['قيد الانتظار', 'Pending'], paid: ['مدفوع', 'Paid'], failed: ['فشل', 'Failed'], expired: ['انتهت المهلة', 'Expired'],
@@ -160,7 +160,7 @@ function PaymentsTab({ tr, fmt }: P) {
     {d && <p className="muted">{providerLine} {tr('للقراءة فقط: لا تعديل ولا استرداد من هنا.', 'Read-only: no change or refund from here.')}</p>}
     {d && <p className="muted">{tr('آخر 30 يومًا، مزوّد حقيقي', 'Last 30 days, real provider')}: {line(d.counts)}</p>}
     {d && Object.values(d.testCounts).some(n => n > 0) && <p className="muted">{tr('بيانات تجريبية (المزوّد التجريبي)، لا تُحتسب أعلاه', 'Test data (stub provider), not counted above')}: {line(d.testCounts)}</p>}
-    <StateView r={pr} tr={tr} fmt={fmt} emptyText={tr('لا توجد مدفوعات بهذه الحالة.', 'No payments with this status.')}><DataTable caption={tr('المدفوعات', 'Payments')} heads={[tr('الوقت', 'Time'), tr('العميل', 'Customer'), tr('المبلغ', 'Amount'), tr('الرصيد', 'Credit'), tr('المسترد', 'Refunded'), tr('الحالة', 'Status'), tr('المزوّد', 'Provider')]}>{(d?.payments ?? []).map(p => <tr key={p.id}><td>{fmt(p.createdAt)}</td><td><bdi dir="ltr">{p.email ?? p.userId}</bdi></td><td><bdi dir="ltr">{fmtAmount(p.amountMinor, p.currency, lang)}</bdi></td><td><bdi dir="ltr">{usd(p.creditMicroUsd)}</bdi></td><td>{p.refundedMinor > 0 ? <bdi dir="ltr">{fmtAmount(p.refundedMinor, p.currency, lang)}</bdi> : '-'}</td><td>{st(p.status)}</td><td><bdi dir="ltr">{p.provider}</bdi>{p.test && <> <small className="muted">({tr('بيانات تجريبية', 'test data')})</small></>}</td></tr>)}</DataTable>
+    <StateView r={pr} tr={tr} fmt={fmt} emptyText={status ? tr('لا توجد مدفوعات بهذه الحالة.', 'No payments with this status.') : tr('لا توجد مدفوعات بعد.', 'No payments yet.')}><DataTable caption={tr('المدفوعات', 'Payments')} heads={[tr('الوقت', 'Time'), tr('العميل', 'Customer'), tr('المبلغ', 'Amount'), tr('الرصيد', 'Credit'), tr('المسترد', 'Refunded'), tr('الحالة', 'Status'), tr('المزوّد', 'Provider')]}>{(d?.payments ?? []).map(p => <tr key={p.id}><td>{fmt(p.createdAt)}</td><td><bdi dir="ltr">{p.email ?? p.userId}</bdi></td><td><bdi dir="ltr">{fmtAmount(p.amountMinor, p.currency, lang)}</bdi></td><td><bdi dir="ltr">{fmtAmount(Math.round(p.creditMicroUsd / 10_000), 'USD', lang)}</bdi></td><td>{p.refundedMinor > 0 ? <bdi dir="ltr">{fmtAmount(p.refundedMinor, p.currency, lang)}</bdi> : '-'}</td><td>{st(p.status)}</td><td><bdi dir="ltr">{p.provider}</bdi>{p.test && <> <small className="muted">({tr('بيانات تجريبية', 'test data')})</small></>}</td></tr>)}</DataTable>
 </StateView>
     {/* Outside the state view, so an empty older page still offers the way back to the newest. */}
     <div className="form-row">{before && <button type="button" className="pill-link" onClick={() => setBefore(null)}>{tr('الأحدث', 'Newest')}</button>}{d?.nextBefore && <button type="button" className="pill-link" onClick={() => setBefore(d.nextBefore)}>{tr('أقدم', 'Older')}</button>}</div></div>;
