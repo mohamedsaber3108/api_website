@@ -41,11 +41,14 @@ describe('admin payments (AD-10)', () => {
     expect(JSON.stringify(b)).not.toContain('SECRET');
     expect(b.counts).toMatchObject({ paid: expect.any(Number), pending: expect.any(Number), partially_refunded: expect.any(Number) });
     expect(b.counts.partially_refunded).toBeGreaterThanOrEqual(1);
+    expect(b.testCounts.pending).toBeGreaterThanOrEqual(1);
     expect(b.period.days).toBe(30);
   });
 
   it('filters by status and refuses an unknown status', async () => {
     const a = await makeUser({ role: 'admin' });
+    const u = await makeUser();
+    await getDb().insert(payments).values(row('pay-ad10-f1', u.userId, 'pending'));
     const b = await (await get(a.cookie, '?status=pending')).json();
     expect(b.payments.length).toBeGreaterThan(0);
     expect(b.payments.every((p: { status: string }) => p.status === 'pending')).toBe(true);
@@ -59,5 +62,29 @@ describe('admin payments (AD-10)', () => {
     expect(tab.length).toBeGreaterThan(100);
     expect(tab).not.toMatch(/method: '(POST|PUT|PATCH|DELETE)'/);
     expect(tab).toContain("tr('للقراءة فقط: لا تعديل ولا استرداد من هنا.', 'Read-only: no change or refund from here.')");
+  });
+
+  it('counts real and stub rows apart, and only the last 30 days', async () => {
+    const a = await makeUser({ role: 'admin' });
+    const before = await (await get(a.cookie)).json();
+    const u = await makeUser();
+    const old = Date.now() - 40 * 86_400_000;
+    await getDb().insert(payments).values([row('pay-ad10-c1', u.userId, 'failed', 'stripe'), row('pay-ad10-c2', u.userId, 'failed', 'stub'), row('pay-ad10-c3', u.userId, 'failed', 'stripe', old)]);
+    const after = await (await get(a.cookie)).json();
+    expect(after.counts.failed - before.counts.failed).toBe(1);
+    expect(after.testCounts.failed - before.testCounts.failed).toBe(1);
+  });
+
+  it('pages with limit and before: nextBefore leads to the next older rows, without repeats', async () => {
+    const a = await makeUser({ role: 'admin' });
+    const u = await makeUser();
+    const t = Date.now() + 60_000; // newer than every other row in this file
+    await getDb().insert(payments).values([0, 1, 2, 3].map(i => row('pay-ad10-p' + i, u.userId, 'paid', 'stub', t - i * 1000)));
+    const p1 = await (await get(a.cookie, '?limit=2')).json();
+    expect(p1.payments.map((p: { id: string }) => p.id)).toEqual(['pay-ad10-p0', 'pay-ad10-p1']);
+    expect(p1.nextBefore).toBe(t - 1000);
+    const p2 = await (await get(a.cookie, '?limit=2&before=' + p1.nextBefore)).json();
+    expect(p2.payments.map((p: { id: string }) => p.id)).toEqual(['pay-ad10-p2', 'pay-ad10-p3']);
+    expect((await get(a.cookie, '?limit=500')).status).toBe(400);
   });
 });

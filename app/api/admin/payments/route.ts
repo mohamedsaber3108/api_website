@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, lt, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb } from '../../../../db';
 import { accounts, payments } from '../../../../db/schema';
@@ -34,11 +34,17 @@ export const GET = handle(async request => {
   }).from(payments).leftJoin(accounts, eq(accounts.userId, payments.userId))
     .where(conds.length ? and(...conds) : undefined).orderBy(desc(payments.createdAt)).limit(q.limit);
   const since = Date.now() - 30 * 86_400_000;
-  const counts = await db.select({ status: payments.status, n: sql<number>`COUNT(*)` }).from(payments).where(gte(payments.createdAt, since)).groupBy(payments.status);
+  // Real-provider rows and stub (test) rows are counted apart, so test data never inflates the money numbers.
+  const count = async (stub: boolean) => {
+    const rows = await db.select({ status: payments.status, n: sql<number>`COUNT(*)` }).from(payments).where(and(gte(payments.createdAt, since), stub ? eq(payments.provider, 'stub') : ne(payments.provider, 'stub'))).groupBy(payments.status);
+    return Object.fromEntries(PAYMENT_STATUSES.map(s => [s, Number(rows.find(c => c.status === s)?.n ?? 0)]));
+  };
+  const [counts, testCounts] = await Promise.all([count(false), count(true)]);
   return json({
     provider: paymentProvider(),
     period: { days: 30, since },
-    counts: Object.fromEntries(PAYMENT_STATUSES.map(s => [s, Number(counts.find(c => c.status === s)?.n ?? 0)])),
+    counts,
+    testCounts,
     payments: rows.map(r => ({ ...r, test: r.provider === 'stub' })),
     nextBefore: rows.length === q.limit ? rows[rows.length - 1].createdAt : null,
   });
