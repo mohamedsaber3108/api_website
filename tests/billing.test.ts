@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { env } from 'cloudflare:workers';
 import { eq } from 'drizzle-orm';
 import { getDb } from '../db';
-import { payments, paymentWebhookEvents, invoices } from '../db/schema';
+import { engineOutbox, payments, paymentWebhookEvents, invoices } from '../db/schema';
 import { INFERENCE_OFF_MESSAGE } from '../lib/checkout-error';
 import { hmacSha256Hex } from '../lib/server/crypto';
 import { getBalanceMicroUsd } from '../lib/server/ledger';
@@ -108,6 +108,9 @@ describe('webhook route', () => {
     const second = await post(ev);
     expect(await second.json()).toEqual({ received: true, duplicate: true });
     expect(await getBalanceMicroUsd(u.userId)).toBe(10_000_000);
+    // SE-16: the replay raised one webhook_replay alert for this event.
+    const alerts = (await getDb().select().from(engineOutbox)).filter(r => r.event === 'security.alert' && JSON.parse(r.payloadJson).ref === ev.id);
+    expect(alerts.map(r => JSON.parse(r.payloadJson).rule)).toEqual(['webhook_replay']);
   });
   it('a different event id for an already paid payment still credits only once', async () => {
     const { u, id } = await pendingPayment();

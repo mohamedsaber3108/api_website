@@ -65,6 +65,11 @@ export async function audit(request: Request | null, actorId: string | null, act
       ip: request ? clientIp(request) : null,
       createdAt: Date.now(),
     });
+    // SE-16: alert rules read the row just written. Loaded lazily (no import cycle); its own try, so an alert problem
+    // can never turn a written audit row into an audit failure.
+    if ((extra.result ?? 'success') !== 'failed') {
+      try { await (await import('./security-alerts')).afterAudit(action, actorId, target, meta); } catch { /* alert rules log their own errors */ }
+    }
   } catch (e) {
     // Never log the row itself: only the action and the error text.
     console.error('audit write failed', action, errorText(e));
