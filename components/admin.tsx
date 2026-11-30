@@ -1,6 +1,6 @@
 'use client';
 import { Fragment, useCallback, useEffect, useState } from 'react';
-import { Activity, Cpu, FileClock, Gauge, LayoutDashboard, Package, LifeBuoy, Puzzle, ShieldCheck, SlidersHorizontal, Users } from 'lucide-react';
+import { Activity, Cpu, FileClock, Gauge, KeyRound, LayoutDashboard, Package, LifeBuoy, Puzzle, ShieldCheck, SlidersHorizontal, Users } from 'lucide-react';
 import { api, ApiError, errorMessage, usd, type SessionInfo } from '../lib/client-api';
 import { approvalCodeMessage } from '../lib/admin-error';
 import StateView, { useAdminLoad } from './ui/state-view';
@@ -12,9 +12,10 @@ import ConfirmDialog from './confirm-dialog';
 import { pathForSection, resolveSection, sectionsFor, type AdminSectionId } from '../lib/admin-nav';
 import DataTable from './data-table';
 import { fmtAmount, fmtNum, type Lang } from '../lib/format';
+import { ROLE_ACTIONS, ROLE_TEXT, STAFF_ROLES, roleMay, sectionMatrix } from '../lib/admin-roles';
 
 type Tab = AdminSectionId;
-const ICONS: Record<AdminSectionId, typeof Users> = { overview: LayoutDashboard, users: Users, approvals: ShieldCheck, tickets: LifeBuoy, models: Cpu, settings: SlidersHorizontal, incidents: Activity, engines: Puzzle, audit: FileClock, quality: Gauge, prices: Package };
+const ICONS: Record<AdminSectionId, typeof Users> = { overview: LayoutDashboard, users: Users, approvals: ShieldCheck, tickets: LifeBuoy, models: Cpu, settings: SlidersHorizontal, incidents: Activity, engines: Puzzle, audit: FileClock, quality: Gauge, prices: Package, roles: KeyRound };
 type Overview = { users: { total: number; last30Days: number }; activeKeys: number; openTickets: number; revenueLast30DaysMinor: number; usageLast30Days: { requests: number; billedMicroUsd: number; providerMicroUsd: number }; customerCreditsOutstandingMicroUsd: number; recentSignups: { id: string; email: string; name: string | null; createdAt: number }[]; period?: { days: number; since: number; generatedAt: number }; funnel?: { registered: number; verified: number; withKey: number; firstCall: number; paid: number }; rates?: { refund: number | null; callFailure: number | null } };
 type User = { id: string; email: string; name: string | null; role: string; status: string; provider: string; emailVerified: boolean; createdAt: number; lastLoginAt: number | null; balanceMicroUsd: number };
 type Ticket = { id: string; email: string; name: string; subject: string; status: string; priority: string; createdAt: number; updatedAt: number | null };
@@ -62,6 +63,7 @@ export default function AdminConsole({ lang, session, path, onNavigate }: { lang
         {tab === 'incidents' && <IncidentsTab tr={tr} fmt={fmt} canEdit={isAdmin} />}
         {tab === 'engines' && <EnginesTab tr={tr} fmt={fmt} />}
         {tab === 'quality' && <QualityTab tr={tr} fmt={fmt} />}
+        {tab === 'roles' && <RolesTab tr={tr} />}
         {tab === 'prices' && (isSuper ? <PricesTab tr={tr} fmt={fmt} /> : <div className="dash-panel"><h3>{tr('الباقات والأسعار', 'Packages and prices')}</h3><p className="muted" role="status">{tr('الأسعار للمديرين الأعلى فقط.', 'Prices are for super admins only.')}</p></div>)}
         {tab === 'audit' && (isSuper ? <AuditTab tr={tr} fmt={fmt} /> : <div className="dash-panel"><h3>{tr('سجل التدقيق', 'Audit log')}</h3><p className="muted" role="status">{tr('سجل التدقيق للمديرين الأعلى فقط.', 'The audit log is for super admins only.')}</p></div>)}
       </div></section></main>;
@@ -126,6 +128,17 @@ function QualityTab({ tr, fmt }: P) {
       {q.data?.capped && <p className="muted">{tr('القائمة تقرأ أحدث 50 حادثة فقط؛ قد توجد حادثة مفتوحة أقدم في تبويب الحوادث.', 'This list reads the newest 50 incidents only; an older open one may be in the Incidents tab.')}</p>}
       {q.updatedAt && <p className="muted">{tr('آخر فحص', 'Last checked')}: {fmt(q.updatedAt)}</p>}
     </StateView></div>;
+}
+
+/** AD-07 / O19-11c: read-only roles catalogue. Built from the menu list and the server checks (lib/admin-roles.ts), not typed numbers. */
+function RolesTab({ tr }: { tr: P['tr'] }) {
+  const yes = (v: boolean) => (v ? <span role="img" aria-label={tr('مسموح', 'Allowed')}>✓</span> : <span role="img" aria-label={tr('غير مسموح', 'Not allowed')} className="muted">—</span>);
+  const heads = [tr('القسم', 'Section'), ...STAFF_ROLES.map(r => tr(ROLE_TEXT[r].ar, ROLE_TEXT[r].en))];
+  return <div className="dash-panel"><div className="panel-head"><h3>{tr('الأدوار والصلاحيات', 'Roles and permissions')}</h3></div>
+    <p className="muted">{tr('ثلاثة أدوار للفريق. كل دور يملك ما قبله. كل حساب فريق يحتاج MFA. الخادم يتحقق من كل طلب؛ هذا الجدول يعرض ما يتحقق منه.', 'Three staff roles. Each role has everything the one before has. Every staff account needs MFA. The server checks every request; this table shows what it checks.')}</p>
+    <ul>{STAFF_ROLES.map(r => <li key={r}><b>{tr(ROLE_TEXT[r].ar, ROLE_TEXT[r].en)}</b> <bdi dir="ltr"><code>{r}</code></bdi>: {tr(ROLE_TEXT[r].arDo, ROLE_TEXT[r].enDo)}</li>)}</ul>
+    <DataTable caption={tr('من يفتح كل قسم', 'Who can open each section')} heads={heads}>{sectionMatrix().map(s => <tr key={s.id}><th scope="row">{tr(s.ar, s.en)}</th>{STAFF_ROLES.map(r => <td key={r}>{yes(s.roles[r])}</td>)}</tr>)}</DataTable>
+    <DataTable caption={tr('الإجراءات الحساسة', 'Sensitive actions')} heads={[tr('الإجراء', 'Action'), ...STAFF_ROLES.map(r => tr(ROLE_TEXT[r].ar, ROLE_TEXT[r].en)), tr('فحص إضافي', 'Extra check')]}>{ROLE_ACTIONS.map(a => <tr key={a.id}><th scope="row">{tr(a.ar, a.en)}</th>{STAFF_ROLES.map(r => <td key={r}>{yes(roleMay(r, a.minRole))}</td>)}<td><small>{tr(a.arCheck, a.enCheck)}</small></td></tr>)}</DataTable></div>;
 }
 
 /** O19-10e / O19-11e: the credit packages and their price in each currency, read from price_points (the same rows checkout
