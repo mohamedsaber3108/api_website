@@ -43,7 +43,7 @@ describe('admin screens do not hide failures as zero', () => {
     expect(admin).not.toMatch(/\?\?\s*['"](--|…)['"]/);
   });
   it('every tab loads through useAdminLoad', () => {
-    expect(admin.match(/useAdminLoad\(/g)?.length).toBe(10); // 7 tabs + Engines (API-ENG-01) + Quality (AD-16) + Prices (O19-11e)
+    expect(admin.match(/useAdminLoad\(/g)?.length).toBe(11); // 7 tabs + Engines (API-ENG-01) + Quality (AD-16) + Prices (O19-11e) + Payments (AD-10)
     expect(settings.match(/useAdminLoad\(/g)?.length).toBe(1);
     expect(admin).not.toMatch(/setItems|setUsers|setTickets|setData\(/);
   });
