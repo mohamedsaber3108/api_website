@@ -39,6 +39,23 @@ describe('contrast (WCAG AA 4.5:1 for normal text)', () => {
   });
 });
 
+describe('FX-09: text on the orange buttons and the CTA band (AA 4.5:1)', () => {
+  it('the on-orange text colour passes on the button colour and its hover, in both themes', () => {
+    for (const t of [light, dark]) {
+      expect(ratio(t['on-orange'], t.orange)).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(t['on-orange'], t['orange-dark'])).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  it('no rule puts hard-coded white text on the themed orange (it fails in the dark theme)', () => {
+    const bad = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m => /background:var\(--orange\)/.test(m[2]) && /(?:^|;)color:(white|#fff|#ffffff)(;|$)/.test(m[2])).map(m => m[1].trim());
+    expect(bad).toEqual([]);
+  });
+  it('white text on the final orange band passes', () => {
+    const bg = /\.cta-section\{[^}]*background:(#[0-9a-f]{6})/.exec(css)![1];
+    expect(ratio('#ffffff', bg)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe('dark surfaces in the light theme', () => {
   const allRules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sel: m[1].trim(), body: m[2] }));
   const hex = (v: string) => /^#[0-9a-f]{6}$/.test(v);
