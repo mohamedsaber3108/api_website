@@ -50,6 +50,8 @@ test -f "$dir/dist/server/wrangler.json"
 echo "==> Runtime config and migrations"
 # wrangler reads .dev.vars next to the config file it is given.
 install -o wasl -g wasl -m 600 "$ENV_FILE" "$dir/dist/server/.dev.vars"
+# SE-17: the health endpoint reports the commit it runs. Only the release copy is changed, never the owner env file.
+printf 'GIT_SHA=%s\n' "$sha" >> "$dir/dist/server/.dev.vars"
 mkdir -p "$dir/dist/server/migrations"
 cp "$dir"/drizzle/[0-9][0-9][0-9][0-9]_*.sql "$dir/dist/server/migrations/"
 chown -R wasl:wasl "$dir/dist/server"
