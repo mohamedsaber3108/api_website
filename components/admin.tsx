@@ -93,24 +93,26 @@ function EnginesTab({ tr, fmt }: P) {
 /** AD-16 Quality and bugs: is the site really up, which release runs, what is broken now. A 200 alone is not proof,
  * so one row reads real data (the model catalog). Read-only; it uses the public health route, the models route and incidents. */
 type Health = { status: string; database: string; inference: string; billing: string; email: string; version: string };
-type Quality = { health: Health | null; healthHttp: number | null; models: number | null; open: Incident[] };
+type Quality = { health: Health | null; healthHttp: number | null; models: number | null; modelsLive: boolean; open: Incident[]; capped: boolean };
 export async function loadQuality(get: typeof fetch = fetch, call: typeof api = api): Promise<Quality> {
   const health = await get('/api/v1/health', { cache: 'no-store' }).then(async r => ({ http: r.status, body: (await r.json().catch(() => null)) as Health | null })).catch(() => ({ http: null, body: null }));
-  const models = await call<{ meta?: { total?: number } }>('/api/v1/models?limit=1').then(d => (typeof d.meta?.total === 'number' ? d.meta.total : null)).catch(() => null);
+  const cat = await call<{ meta?: { total?: number; live?: boolean } }>('/api/v1/models?limit=1').then(d => ({ total: typeof d.meta?.total === 'number' ? d.meta.total : null, live: d.meta?.live === true })).catch(() => ({ total: null, live: false }));
   const { incidents } = await call<{ incidents: Incident[] }>('/api/admin/incidents');
-  return { health: health.body, healthHttp: health.http, models, open: incidents.filter(i => i.resolvedAt == null) };
+  // The incidents route returns the newest 50; capped says an older open incident may be missing from the list.
+  return { health: health.body, healthHttp: health.http, models: cat.total, modelsLive: cat.live, open: incidents.filter(i => i.resolvedAt == null), capped: incidents.length >= 50 };
 }
 function QualityTab({ tr, fmt }: P) {
   const fetchQuality = useCallback(() => loadQuality(), []);
   const q = useAdminLoad(fetchQuality);
   const n = (x: number) => fmtNum(x, tr('ar', 'en') as Lang);
   const h = q.data?.health ?? null;
-  const word = (v: string | undefined) => v === 'ok' || v === 'available' ? tr('يعمل', 'Working') : v === 'not_configured' ? tr('غير مُعدّ', 'Not set up') : v ? tr('متعطّل', 'Down') : tr('لا رد', 'No answer');
+  const word = (v: string | undefined) => v === 'ok' || v === 'available' ? tr('يعمل', 'Working') : v === 'not_configured' ? tr('غير مُعدّ', 'Not set up') : v === 'degraded' ? tr('يعمل جزئيًا', 'Degraded') : v ? tr('متعطّل', 'Down') : tr('لا رد', 'No answer');
+  const sev = (v: string) => v === 'critical' ? tr('حرج', 'Critical') : v === 'major' ? tr('كبير', 'Major') : v === 'minor' ? tr('بسيط', 'Minor') : v;
   const sha = h?.version && h.version !== 'unknown' ? h.version : null;
   const rows: [string, React.ReactNode, string][] = q.data ? [
     [tr('الخادم', 'Server'), <>{word(h?.status)} <small className="muted">(<bdi dir="ltr">HTTP {q.data.healthHttp ?? '-'}</bdi>)</small></>, tr('مسار الصحة /api/v1/health', 'Health route /api/v1/health')],
     [tr('قاعدة البيانات', 'Database'), word(h?.database), tr('استعلام فعلي على القاعدة', 'A real query on the database')],
-    [tr('فحص وظيفي', 'Functional check'), q.data.models == null ? tr('فشل: الكتالوج لم يرد', 'Failed: the catalog did not answer') : tr(n(q.data.models) + ' نموذجًا في الكتالوج', n(q.data.models) + ' models in the catalog'), tr('رد 200 وحده ليس دليلًا، لذا نقرأ بيانات حقيقية', 'A 200 alone is not proof, so this reads real data')],
+    [tr('فحص وظيفي', 'Functional check'), q.data.models == null ? tr('فشل: الكتالوج لم يرد', 'Failed: the catalog did not answer') : tr(n(q.data.models) + ' نموذجًا في الكتالوج', n(q.data.models) + ' models in the catalog') + (q.data.modelsLive ? '' : tr(' (نسخة محفوظة، ليست مباشرة)', ' (saved copy, not live)')), tr('رد 200 وحده ليس دليلًا، لذا نقرأ بيانات حقيقية', 'A 200 alone is not proof, so this reads real data')],
     [tr('الإصدار المنشور', 'Deployed version'), sha ? <bdi dir="ltr"><code>{sha}</code></bdi> : tr('غير معروف: النشر لم يسجّل الإصدار', 'Unknown: the release did not record it'), tr('أول 12 حرفًا من الـ commit', 'First 12 characters of the commit')],
     [tr('الاستدلال والفوترة والبريد', 'Inference, billing, e-mail'), <>{word(h?.inference)} · {word(h?.billing)} · {word(h?.email)}</>, tr('مفعّل أم غير مُعدّ في هذه البيئة', 'Set up or not in this environment')],
     [tr('آخر تشغيل للاختبارات', 'Last test run'), tr('غير محفوظ في التطبيق بعد', 'Not stored in the app yet'), tr('نتيجة الاختبارات في كل PR تحت Local CI', 'Each PR records its test result under Local CI')],
@@ -119,7 +121,8 @@ function QualityTab({ tr, fmt }: P) {
   return <div className="dash-panel"><div className="panel-head"><h3>{tr('الجودة والأعطال', 'Quality and bugs')}</h3><button type="button" className="pill-link" onClick={() => { void q.reload(); }}>{tr('افحص الآن', 'Check now')}</button></div>
     <StateView r={q} tr={tr} fmt={fmt}><DataTable caption={tr('فحوص الجودة', 'Quality checks')} heads={[tr('الفحص', 'Check'), tr('النتيجة', 'Result'), tr('ما يقيسه', 'What it measures')]}>{rows.map(([k, v, d]) => <tr key={k}><th scope="row">{k}</th><td>{v}</td><td><small className="muted">{d}</small></td></tr>)}</DataTable>
       <h4>{tr('حوادث مفتوحة', 'Open incidents')} ({n(open.length)})</h4>
-      {open.length === 0 ? <p className="muted" role="status">{tr('لا توجد حوادث مفتوحة.', 'No open incidents.')}</p> : <ul>{open.map(i => <li key={i.id}><b>{i.title}</b> <small className="muted">· {i.severity} · {fmt(i.createdAt)}</small></li>)}</ul>}
+      {open.length === 0 ? <p className="muted" role="status">{tr('لا توجد حوادث مفتوحة.', 'No open incidents.')}</p> : <ul>{open.map(i => <li key={i.id}><b><bdi>{i.title}</bdi></b> <small className="muted">· {sev(i.severity)} · {fmt(i.createdAt)}</small></li>)}</ul>}
+      {q.data?.capped && <p className="muted">{tr('القائمة تقرأ أحدث 50 حادثة فقط؛ قد توجد حادثة مفتوحة أقدم في تبويب الحوادث.', 'This list reads the newest 50 incidents only; an older open one may be in the Incidents tab.')}</p>}
       {q.updatedAt && <p className="muted">{tr('آخر فحص', 'Last checked')}: {fmt(q.updatedAt)}</p>}
     </StateView></div>;
 }

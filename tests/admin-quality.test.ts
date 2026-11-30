@@ -23,11 +23,13 @@ describe('admin Quality tab (AD-16)', () => {
   });
 
   it('reads health, the deployed version, a real catalog count and only the open incidents', async () => {
-    const q = await loadQuality(fakeFetch(200, { status: 'ok', database: 'available', inference: 'not_configured', billing: 'available', email: 'available', version: '0123456789ab' }), fakeApi({ meta: { total: 342 } }, [incident('a', null), incident('b', 5)]));
+    const q = await loadQuality(fakeFetch(200, { status: 'ok', database: 'available', inference: 'not_configured', billing: 'available', email: 'available', version: '0123456789ab' }), fakeApi({ meta: { total: 342, live: true } }, [incident('a', null), incident('b', 5)]));
     expect(q.healthHttp).toBe(200);
     expect(q.health?.version).toBe('0123456789ab');
     expect(q.models).toBe(342);
     expect(q.open.map(i => i.id)).toEqual(['a']);
+    expect(q.modelsLive).toBe(true);
+    expect(q.capped).toBe(false);
   });
 
   it('a degraded server (503) still shows its report, and a dead catalog shows as a failed check, not as zero', async () => {
@@ -48,5 +50,20 @@ describe('admin Quality tab (AD-16)', () => {
     expect(admin).toContain("'Unknown: the release did not record it'");
     expect(admin).toContain("'Not stored in the app yet'");
     expect(admin).toContain("{tab === 'quality' && <QualityTab tr={tr} fmt={fmt} />}");
+  });
+
+  it('says when the catalog is a saved copy and when the incident list may be cut at 50', async () => {
+    const many = Array.from({ length: 50 }, (_, i) => incident('x' + i, 5));
+    const q = await loadQuality(fakeFetch(200, { status: 'ok', database: 'available', inference: 'available', billing: 'available', email: 'available', version: 'unknown' }), fakeApi({ meta: { total: 10, live: false } }, many));
+    expect(q.modelsLive).toBe(false);
+    expect(q.capped).toBe(true);
+    expect(admin).toContain("' (saved copy, not live)'");
+    expect(admin).toContain("tr('يعمل جزئيًا', 'Degraded')");
+    expect(admin).toContain('<b><bdi>{i.title}</bdi></b>');
+  });
+
+  it('an incidents failure fails the whole check, so the tab shows an error and never an empty list', async () => {
+    const failing = (async (p: string) => { if (p === '/api/admin/incidents') throw new Error('403'); return { meta: { total: 1 } }; }) as never;
+    await expect(loadQuality(fakeFetch(200, {}), failing)).rejects.toThrow('403');
   });
 });
