@@ -4,6 +4,7 @@ import { getDb } from '../../../../../db';
 import { supportTickets, ticketMessages } from '../../../../../db/schema';
 import { audit } from '../../../../../lib/server/audit';
 import { requireRole } from '../../../../../lib/server/auth';
+import { ACTION_GUARDS } from '../../../../../lib/admin-guards';
 import { sendEmail } from '../../../../../lib/server/email';
 import { fail, handle, json, parseBody, requireSameOrigin } from '../../../../../lib/server/http';
 
@@ -33,7 +34,7 @@ export const PATCH = handle<{ id: string }>(async (request, ctx) => {
 /** Staff reply. Sets the ticket to "pending" (waiting on the customer) and emails them. */
 export const POST = handle<{ id: string }>(async (request, ctx) => {
   requireSameOrigin(request);
-  const staff = await requireRole(request, 'admin', 'support');
+  const staff = await requireRole(request, ...ACTION_GUARDS['ticket-reply']);
   const { id } = await ctx.params;
   const { body } = await parseBody(request, z.object({ body: z.string().trim().min(2).max(4000) }));
   const db = getDb();
