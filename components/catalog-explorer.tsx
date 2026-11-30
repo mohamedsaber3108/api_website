@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, Copy, Heart, Image as ImageIcon, Layers3, Search, X } from 'lucide-react';
 import { capabilities, type CatalogModel } from '../lib/catalog';
+import './catalog-badges.css';
 import { contextLabel, formatMoney, type Currency, type Rates } from '../lib/pricing';
 import { onTabListKeyDown } from '../lib/tabs';
 import Dialog from './dialog';
