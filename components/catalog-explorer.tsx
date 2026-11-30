@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, Copy, Heart, Image as ImageIcon, Layers3, Search, X } from 'lucide-react';
-import type { CatalogModel } from '../lib/catalog';
+import { capabilities, type CatalogModel } from '../lib/catalog';
 import { contextLabel, formatMoney, type Currency, type Rates } from '../lib/pricing';
 import { onTabListKeyDown } from '../lib/tabs';
 import Dialog from './dialog';
@@ -11,6 +11,11 @@ type Lang = 'ar' | 'en';
 type Category = 'all' | 'text' | 'vision' | 'image' | 'audio' | 'video';
 type Props = { models: CatalogModel[]; currency: Currency; rates: Rates; lang: Lang; updatedAt: string; live: boolean; initialProvider?: string; onTry: (m: CatalogModel) => void; onPrice: (m: CatalogModel) => void; detailId?: string | null; onDetail?: (id: string | null) => void };
 const categories: Category[] = ['all','text','vision','image','audio','video'];
+/** AI-04 badge words: short label and a plain-words hint. */
+const CAP_TEXT = {
+  ar: { tools: ['أدوات', 'يدعم استدعاء الأدوات'], json: ['JSON', 'يعيد ردًا منظّمًا بصيغة JSON'], reasoning: ['تفكير', 'يدعم وضع التفكير'], vision: ['صور', 'يقرأ الصور'] },
+  en: { tools: ['Tools', 'Supports tool calling'], json: ['JSON', 'Returns structured JSON output'], reasoning: ['Reasoning', 'Supports reasoning mode'], vision: ['Vision', 'Reads images'] },
+} as const;
 const labels = {
   ar: { all:'الكل',text:'نصوص',vision:'فهم الصور',image:'توليد الصور',audio:'صوت',video:'فهم الفيديو', search:'ابحث باسم النموذج أو المزود أو المعرّف...', provider:'المزود', allProviders:'كل المزودين', sort:'الترتيب', newest:'الأحدث', priceLow:'أقل سعر إدخال', priceHigh:'أعلى سعر إدخال', context:'أطول سياق', name:'الاسم', free:'مجاني فقط', tools:'يدعم الأدوات', saved:'المفضلة', clear:'مسح الفلاتر', results:'نموذج', more:'عرض المزيد', compare:'مقارنة', details:'التفاصيل', input:'إدخال', output:'إخراج', perM:'لكل مليون token', vary:'قد تُضاف رسوم للصور/الصوت والأدوات أو تختلف أسعار المسارات.', updated:'آخر تحديث', source:'المصدر', snapshot:'نسخة محفوظة', live:'بيانات مباشرة', contextLabel:'السياق', supports:'الوسائط المدعومة', params:'خصائص متاحة', id:'معرّف النموذج', copy:'نسخ', copied:'تم النسخ', try:'جرّب الواجهة', estimate:'احسب التكلفة', noResult:'مفيش نتائج بالفلتر الحالي.', selectCompare:'اختار نموذجين أو ثلاثة للمقارنة', compareNow:'قارن الآن', remove:'إزالة', emptyCompare:'اختر نماذج للمقارنة من البطاقات.', metric:'المعيار', additional:'رسوم إضافية محتملة', freePrice:'مجاني', close:'إغلاق', favourite:'المفضلة', categoriesLabel:'تصنيفات النماذج', filtersLabel:'مرشحات سريعة' },
   en: { all:'All',text:'Text',vision:'Vision',image:'Image output',audio:'Audio',video:'Video input', search:'Search model, provider, or ID...', provider:'Provider', allProviders:'All providers', sort:'Sort', newest:'Newest', priceLow:'Lowest input price', priceHigh:'Highest input price', context:'Longest context', name:'Name', free:'Free only', tools:'Tool calling', saved:'Saved', clear:'Clear filters', results:'models', more:'Load more', compare:'Compare', details:'Details', input:'Input', output:'Output', perM:'per 1M tokens', vary:'Image, audio, tool, or routing charges may also apply.', updated:'Updated', source:'Source', snapshot:'Cached snapshot', live:'Live catalog', contextLabel:'Context', supports:'Modalities', params:'Supported parameters', id:'Model ID', copy:'Copy', copied:'Copied', try:'Try interface', estimate:'Estimate cost', noResult:'No models match these filters.', selectCompare:'Select two or three models to compare', compareNow:'Compare now', remove:'Remove', emptyCompare:'Choose models from the cards to compare.', metric:'Metric', additional:'Possible extra charges', freePrice:'Free', close:'Close', favourite:'Favourite', categoriesLabel:'Model categories', filtersLabel:'Quick filters' },
@@ -34,7 +39,7 @@ export function CatalogCard({m,lang,currency,rates,onOpen,selected=false,onCompa
   <div className="catalog-card-top"><ModelBadge provider={m.company}/><div className="catalog-card-controls"><button type="button" aria-label={`${t.favourite} ${shortName(m)}`} aria-pressed={saved} title={t.saved} onClick={toggleSave} className={saved?'saved':''}><Heart size={16} fill={saved?'currentColor':'none'}/></button>{onCompare&&<button type="button" aria-label={`${t.compare} ${shortName(m)}`} aria-pressed={selected} title={t.compare} className={selected?'selected':''} onClick={e=>{e.stopPropagation();onCompare()}}><Layers3 size={16}/></button>}</div></div>
   <div className="catalog-card-title"><button type="button" className="catalog-card-open" aria-label={`${shortName(m)} ${t.details}`} onClick={e=>{e.stopPropagation();onOpen()}}><strong dir="auto">{shortName(m)}</strong></button><small>{providerName(m.company)}</small></div>
   <p>{m.description || (lang==='ar'?'تفاصيل النموذج متاحة في المصدر.':'Model details available from the source.')}</p>
-  <div className="catalog-tags"><span>{contextLabel(m.context)} {t.contextLabel}</span><span>{labels[lang][m.category]}</span>{m.free&&<span className="free-tag">{t.freePrice}</span>}</div>
+  <div className="catalog-tags"><span>{contextLabel(m.context)} {t.contextLabel}</span><span>{labels[lang][m.category]}</span>{m.free&&<span className="free-tag">{t.freePrice}</span>}{capabilities(m).map(c=><span key={c} className="cap-tag" title={CAP_TEXT[lang][c][1]}>{CAP_TEXT[lang][c][0]}</span>)}</div>
   <div className="catalog-rates"><div><small>{t.input} <em>{t.perM}</em></small><b>{formatMoney(m.input,currency,rates,lang)}</b></div><div><small>{t.output} <em>{t.perM}</em></small><b>{formatMoney(m.output,currency,rates,lang)}</b></div><ArrowUpRight size={18}/></div>
  </article>;
 }
