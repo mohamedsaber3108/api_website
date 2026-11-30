@@ -65,7 +65,7 @@ describe('roles catalogue (AD-07)', () => {
   it('the Extra check column says what the server code does', () => {
     const credits = read('app/api/admin/users/[id]/credits/route.ts');
     expect(credits).toContain("createRequest(request, admin, { kind: 'credit_adjustment'"); // a different admin approves
-    expect(read('lib/server/approvals.ts')).toMatch(/requester|own request|self/i);
+    expect(read('lib/server/approvals.ts')).toContain("if (isRequester) await deny(403, 'You cannot approve your own request. Another admin must approve it.', 'self_approval');");
     expect(read('lib/server/mfa.ts')).toMatch(/15 \* 60|15 minutes|900/);
     const prices = read('app/api/admin/prices/route.ts');
     expect(prices).toContain('const BIG_CHANGE = 0.5;');
