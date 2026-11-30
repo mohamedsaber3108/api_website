@@ -18,7 +18,7 @@ describe('hero backdrop (FX-08)', () => {
 
   it('sits in the hero and the CTA section, hidden from screen readers and before the content', () => {
     const layer = '<div className="hero-backdrop" aria-hidden="true"><div className="backdrop-grid" /><div className="backdrop-glow" /><div className="backdrop-grain" /></div>';
-    expect(app).toContain('<section className="hero">' + layer + '<div className="hero-grid">');
+    expect(app).toContain('<section className="hero" ref={heroRef}>' + layer + '<div className="hero-grid">');
     expect(app).toContain('<section className="cta-section">' + layer);
     expect(app.split(layer)).toHaveLength(3);
   });

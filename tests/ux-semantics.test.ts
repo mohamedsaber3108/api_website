@@ -29,7 +29,7 @@ describe('page language cookie (UX-A4)', () => {
   it('the layout renders lang and dir from the cookie and the language effect writes it', () => {
     const layout = read('app/layout.tsx');
     expect(layout).toContain('serverLang()');
-    expect(layout).toContain('<html lang={lang} dir={langDir(lang)}>');
+    expect(layout).toContain('<html lang={lang} dir={langDir(lang)}');
     expect(layout).not.toContain('<script');
     expect(read('app/wasl-app.tsx')).toContain('document.cookie = langCookie(');
   });

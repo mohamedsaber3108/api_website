@@ -1,0 +1,18 @@
+/* FX-07: home hero intro. On the first home view of a visit the hero plays a short staged entrance (under 2 s): eyebrow,
+   headline, text, buttons, proof line, then the code card. Nothing covers the page and the buttons are ready in under 1.1 s.
+   Any click, key, wheel or touch ends it at once (data-intro="done" on the hero, set in wasl-app.tsx). Later views in the same
+   browser session start at the end: on html from the server (session cookie wasl_intro, layout.tsx), on the hero in the app.
+   Times are on the animation clock, from when the stylesheet applies. Off under reduced motion. Opacity and translate only, so the hover lift and the floating card keep their own motion. */
+@keyframes intro-rise{from{opacity:0;translate:0 var(--usam-motion-distance-slide)}to{opacity:1;translate:0 0}}
+@keyframes intro-fade{from{opacity:0}to{opacity:1}}
+/* Timing from the kit tokens (motion-tokens.css): each part runs page-fade x 2.4 (600 ms) and starts a whole number of
+   stagger steps (40 ms) after the first; the code card fades over page-fade x 4.8 (1200 ms) from stagger x 12 (480 ms).
+   Under reduced motion the tokens are 0.01 ms, and the guard below turns the intro off as well. */
+@media (prefers-reduced-motion:no-preference){
+  html:not([data-intro="done"]) .hero:not([data-intro="done"]) .eyebrow{animation:intro-rise calc(var(--usam-motion-duration-page-fade) * 2.4) var(--usam-motion-easing-standard) calc(var(--usam-motion-duration-stagger) * 0) both}
+  html:not([data-intro="done"]) .hero:not([data-intro="done"]) h1{animation:intro-rise calc(var(--usam-motion-duration-page-fade) * 2.4) var(--usam-motion-easing-standard) calc(var(--usam-motion-duration-stagger) * 3) both}
+  html:not([data-intro="done"]) .hero:not([data-intro="done"]) .hero-copy>p{animation:intro-rise calc(var(--usam-motion-duration-page-fade) * 2.4) var(--usam-motion-easing-standard) calc(var(--usam-motion-duration-stagger) * 8) both}
+  html:not([data-intro="done"]) .hero:not([data-intro="done"]) .hero-actions{animation:intro-rise calc(var(--usam-motion-duration-page-fade) * 2.4) var(--usam-motion-easing-standard) calc(var(--usam-motion-duration-stagger) * 11) both}
+  html:not([data-intro="done"]) .hero:not([data-intro="done"]) .hero-proof{animation:intro-rise calc(var(--usam-motion-duration-page-fade) * 2.4) var(--usam-motion-easing-standard) calc(var(--usam-motion-duration-stagger) * 15) both}
+  html:not([data-intro="done"]) .hero:not([data-intro="done"]) .hero-art{animation:intro-fade calc(var(--usam-motion-duration-page-fade) * 4.8) var(--usam-motion-easing-standard) calc(var(--usam-motion-duration-stagger) * 12) both}
+}

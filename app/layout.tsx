@@ -3,7 +3,7 @@ import "./globals.css";
 import "./entrance.css";
 import "./semantics.css";
 import { langDir } from "../lib/lang";
-import { serverLang } from "./lang-server";
+import { serverIntroSeen, serverLang } from "./lang-server";
 
 export const metadata: Metadata = {
   title: "Wasl AI — One API. Every possibility.",
@@ -13,5 +13,6 @@ export const metadata: Metadata = {
 // lang and dir come from the wasl_lang cookie, so the first paint already uses the visitor's language (no inline script).
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const lang = await serverLang();
-  return <html lang={lang} dir={langDir(lang)}><body>{children}</body></html>;
+  const introSeen = await serverIntroSeen();
+  return <html lang={lang} dir={langDir(lang)} data-intro={introSeen ? "done" : undefined}><body>{children}</body></html>;
 }

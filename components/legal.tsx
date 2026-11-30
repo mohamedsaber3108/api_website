@@ -49,7 +49,7 @@ const docs: Record<LegalPage, Record<Lang, Doc>> = {
         { h: 'Who receives it', p: ['Model providers receive the content of the requests you send through the API, which is needed to generate a response. Their own terms apply to that content.', 'Processors we use: hosting and database (Cloudflare), payments (Stripe), and transactional email (Resend). We do not sell personal data.'] },
         { h: 'Retention', p: ['Account data is kept while your account is active. When you delete your account we revoke your keys and sessions and erase your name, email, and password hash. Billing and ledger records are kept for the period required by tax law.'] },
         { h: 'Your rights', p: ['You can view and update your profile, export your usage as CSV, and delete your account from the dashboard. For any other request, contact us.', `Contact: ${CONTACT}`] },
-        { h: 'Cookies', p: ['We use a single essential cookie to keep you signed in. Language, theme, currency, and favourites are stored in your browser.'] },
+        { h: 'Cookies', p: ['We use three cookies. All are our own, and none is used for tracking or advertising.', 'wasl_session keeps you signed in. It is essential and ends when you sign out or the session expires.', 'wasl_lang remembers your language, so pages open in it. It lasts one year.', 'wasl_intro remembers that you saw the short home page intro, so it plays only once. It is deleted when you close the browser.', 'Theme, currency, and favourites are stored in your browser, not in cookies.'] },
       ],
     },
     ar: {
@@ -61,7 +61,7 @@ const docs: Record<LegalPage, Record<Lang, Doc>> = {
         { h: 'من يتلقى البيانات', p: ['يتلقى مزوّدو النماذج محتوى الطلبات التي ترسلها عبر الواجهة لأنه لازم لتوليد الرد، وتنطبق شروطهم على هذا المحتوى.', 'المعالجون الذين نستخدمهم: الاستضافة وقاعدة البيانات (Cloudflare)، والدفع (Stripe)، والبريد (Resend). لا نبيع البيانات الشخصية.'] },
         { h: 'مدة الاحتفاظ', p: ['نحتفظ ببيانات الحساب ما دام فعّالًا. عند حذف الحساب نلغي المفاتيح والجلسات ونمحو الاسم والبريد وتجزئة كلمة المرور، ونحتفظ بسجلات الفوترة للمدة التي يفرضها قانون الضرائب.'] },
         { h: 'حقوقك', p: ['يمكنك عرض ملفك وتعديله، وتصدير استخدامك بصيغة CSV، وحذف حسابك من لوحة التحكم. لأي طلب آخر تواصل معنا.', `للتواصل: ${CONTACT}`] },
-        { h: 'ملفات تعريف الارتباط', p: ['نستخدم ملف ارتباط أساسيًا واحدًا لإبقائك مسجّل الدخول. اللغة والمظهر والعملة والمفضلة تُحفظ في متصفحك.'] },
+        { h: 'ملفات تعريف الارتباط', p: ['نستخدم ثلاثة ملفات ارتباط، كلها خاصة بموقعنا، ولا نستخدم أيًّا منها للتتبع أو الإعلانات.', 'wasl_session: يُبقيك مسجّل الدخول. ملف أساسي، وينتهي عند تسجيل الخروج أو انتهاء الجلسة.', 'wasl_lang: يحفظ لغتك لتفتح الصفحات بها. مدته سنة واحدة.', 'wasl_intro: يتذكّر أنك شاهدت المقدمة القصيرة في الصفحة الرئيسية، فتظهر مرة واحدة فقط. يُحذف عند إغلاق المتصفح.', 'المظهر والعملة والمفضلة تُحفظ في متصفحك، لا في ملفات الارتباط.'] },
       ],
     },
   },
@@ -119,8 +119,19 @@ export function legalTitle(page: LegalPage, lang: Lang) {
 
 // The ?v= version id comes from the route state (app/wasl-app.tsx), which owns the one popstate listener.
 
-/** Full text of each superseded version: page -> version id -> language. Empty until a second version is published. */
-export const LEGAL_ARCHIVE: Partial<Record<LegalPage, Record<string, Record<Lang, Doc>>>> = {};
+/** A superseded text that differs from the live one in one section only: the live text with that section's old paragraphs. */
+const withSection = (doc: Doc, heading: string, p: string[]): Doc => ({ ...doc, sections: doc.sections.map(x => (x.h === heading ? { ...x, p } : x)) });
+
+/** Full text of each superseded version: page -> version id -> language. */
+export const LEGAL_ARCHIVE: Partial<Record<LegalPage, Record<string, Record<Lang, Doc>>>> = {
+  // privacy 2026-10-01 said one cookie; 2026-11-30 names the three cookies (sign-in, language, home intro). Nothing else changed.
+  privacy: {
+    '2026-10-01': {
+      en: withSection(docs.privacy.en, 'Cookies', ['We use a single essential cookie to keep you signed in. Language, theme, currency, and favourites are stored in your browser.']),
+      ar: withSection(docs.privacy.ar, 'ملفات تعريف الارتباط', ['نستخدم ملف ارتباط أساسيًا واحدًا لإبقائك مسجّل الدخول. اللغة والمظهر والعملة والمفضلة تُحفظ في متصفحك.']),
+    },
+  },
+};
 
 /** The text of a page at a version: the live text for the current version, the archive for older ones, else null. */
 export function legalDoc(page: LegalPage, version: string, lang: Lang): Doc | null {
