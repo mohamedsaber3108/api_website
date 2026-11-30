@@ -84,7 +84,7 @@ export const DENIED_WINDOW_MS = 60_000;
  * so a signed-in customer looping on an admin URL cannot flood the chain. Never throws.
  * shortcut: the skipped attempts are not counted anywhere; add a counter in the next row's meta if the owner wants one.
  */
-export async function auditDeniedOnce(request: Request | null, actorId: string, action: string, target: { type: string; id: string }, reason: string, extra: Omit<AuditExtra, 'result' | 'sensitive' | 'reason'> = {}) {
+export async function auditDeniedOnce(request: Request | null, actorId: string, action: string, target: { type: string; id: string }, reason: string, extra: Omit<AuditExtra, 'result' | 'sensitive' | 'reason'> = {}, meta?: Record<string, unknown>) {
   try {
     const [recent] = await getDb().select({ id: auditLogs.id }).from(auditLogs)
       .where(and(eq(auditLogs.actorId, actorId), eq(auditLogs.action, action), eq(auditLogs.targetId, target.id), eq(auditLogs.reason, reason), gte(auditLogs.createdAt, Date.now() - DENIED_WINDOW_MS))).limit(1);
@@ -92,5 +92,5 @@ export async function auditDeniedOnce(request: Request | null, actorId: string, 
   } catch (e) {
     console.error('audit throttle check failed', action, errorText(e));
   }
-  await auditDenied(request, actorId, action, target, reason, extra);
+  await audit(request, actorId, action, target, meta, { ...extra, reason, result: 'denied' });
 }
