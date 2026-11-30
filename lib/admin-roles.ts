@@ -19,7 +19,7 @@ const ACTION_TEXT: readonly { id: ActionId; ar: string; en: string; arCheck: str
   { id: 'incident-open', ar: 'فتح حادثة أو إغلاقها', en: 'Open or close an incident', arCheck: 'جلسة موثّقة بـ MFA، وسجل تدقيق', enCheck: 'MFA-verified session, audit row' },
   { id: 'credit-change', ar: 'تعديل رصيد عميل', en: 'Change a customer credit', arCheck: 'رمز MFA حديث (15 دقيقة)، ثم يوافق مدير آخر قبل التنفيذ، وسجل تدقيق', enCheck: 'Fresh MFA (15 min), then a different admin approves before it applies, audit row' },
   { id: 'flag-change', ar: 'تغيير مفتاح ميزة', en: 'Change a feature flag', arCheck: 'الإيقاف فوري؛ التشغيل ينتظر موافقة مدير آخر. سجل تدقيق', enCheck: 'Turning off applies at once; turning on waits for a different admin to approve. Audit row' },
-  { id: 'admin-change', ar: 'ترقية مدير أو تغيير دوره أو إيقافه', en: 'Promote, change or suspend an admin', arCheck: 'مدير أعلى فقط؛ الترقية تنتظر موافقة شخص آخر؛ لا أحد يغيّر نفسه. سجل تدقيق', enCheck: 'Super admin only; a promotion waits for another approver; nobody changes their own role. Audit row' },
+  { id: 'admin-change', ar: 'ترقية مدير أو تغيير دوره أو إيقافه', en: 'Promote, change or suspend an admin', arCheck: 'مدير أعلى فقط؛ الترقية تنتظر موافقة مدير أعلى آخر؛ لا أحد يغيّر نفسه. سجل تدقيق', enCheck: 'Super admin only; a promotion waits for another super admin to approve; nobody changes their own role. Audit row' },
   { id: 'price-change', ar: 'تغيير سعر باقة', en: 'Change a package price', arCheck: 'رمز MFA حديث، وتأكيد لأي تغيير فوق 50%، وسجل تدقيق', enCheck: 'Fresh MFA, confirm above a 50% change, audit row' },
   { id: 'audit-read', ar: 'قراءة سجل التدقيق', en: 'Read the audit log', arCheck: 'جلسة موثّقة بـ MFA', enCheck: 'MFA-verified session' },
 ];
