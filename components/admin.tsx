@@ -1,6 +1,6 @@
 'use client';
 import { Fragment, useCallback, useEffect, useState } from 'react';
-import { Activity, CreditCard, Cpu, FileClock, Gauge, KeyRound, LayoutDashboard, Package, LifeBuoy, Puzzle, ShieldCheck, SlidersHorizontal, Users } from 'lucide-react';
+import { Activity, BarChart3, CreditCard, Cpu, FileClock, Gauge, KeyRound, LayoutDashboard, Package, LifeBuoy, Puzzle, ShieldCheck, SlidersHorizontal, Users } from 'lucide-react';
 import { api, ApiError, errorMessage, usd, type SessionInfo } from '../lib/client-api';
 import { approvalCodeMessage } from '../lib/admin-error';
 import StateView, { useAdminLoad } from './ui/state-view';
@@ -15,7 +15,7 @@ import { fmtAmount, fmtNum, type Lang } from '../lib/format';
 import { ROLE_ACTIONS, ROLE_TEXT, STAFF_ROLES, roleMay, sectionMatrix } from '../lib/admin-roles';
 
 type Tab = AdminSectionId;
-const ICONS: Record<AdminSectionId, typeof Users> = { overview: LayoutDashboard, users: Users, approvals: ShieldCheck, tickets: LifeBuoy, models: Cpu, settings: SlidersHorizontal, incidents: Activity, engines: Puzzle, audit: FileClock, quality: Gauge, prices: Package, roles: KeyRound, payments: CreditCard };
+const ICONS: Record<AdminSectionId, typeof Users> = { overview: LayoutDashboard, users: Users, approvals: ShieldCheck, tickets: LifeBuoy, models: Cpu, settings: SlidersHorizontal, incidents: Activity, engines: Puzzle, audit: FileClock, quality: Gauge, prices: Package, roles: KeyRound, payments: CreditCard, usage: BarChart3 };
 type Overview = { users: { total: number; last30Days: number }; activeKeys: number; openTickets: number; revenueLast30DaysMinor: number; usageLast30Days: { requests: number; billedMicroUsd: number; providerMicroUsd: number }; customerCreditsOutstandingMicroUsd: number; recentSignups: { id: string; email: string; name: string | null; createdAt: number }[]; period?: { days: number; since: number; generatedAt: number }; funnel?: { registered: number; verified: number; withKey: number; firstCall: number; paid: number }; rates?: { refund: number | null; callFailure: number | null } };
 type User = { id: string; email: string; name: string | null; role: string; status: string; provider: string; emailVerified: boolean; createdAt: number; lastLoginAt: number | null; balanceMicroUsd: number };
 type Ticket = { id: string; email: string; name: string; subject: string; status: string; priority: string; createdAt: number; updatedAt: number | null };
@@ -64,6 +64,7 @@ export default function AdminConsole({ lang, session, path, onNavigate }: { lang
         {tab === 'engines' && <EnginesTab tr={tr} fmt={fmt} />}
         {tab === 'quality' && <QualityTab tr={tr} fmt={fmt} />}
         {tab === 'payments' && <PaymentsTab tr={tr} fmt={fmt} />}
+        {tab === 'usage' && <UsageTab tr={tr} fmt={fmt} />}
         {tab === 'roles' && <RolesTab tr={tr} />}
         {tab === 'prices' && (isSuper ? <PricesTab tr={tr} fmt={fmt} /> : <div className="dash-panel"><h3>{tr('الباقات والأسعار', 'Packages and prices')}</h3><p className="muted" role="status">{tr('الأسعار للمديرين الأعلى فقط.', 'Prices are for super admins only.')}</p></div>)}
         {tab === 'audit' && (isSuper ? <AuditTab tr={tr} fmt={fmt} /> : <div className="dash-panel"><h3>{tr('سجل التدقيق', 'Audit log')}</h3><p className="muted" role="status">{tr('سجل التدقيق للمديرين الأعلى فقط.', 'The audit log is for super admins only.')}</p></div>)}
@@ -128,6 +129,38 @@ function QualityTab({ tr, fmt }: P) {
       {open.length === 0 ? <p className="muted" role="status">{tr('لا توجد حوادث مفتوحة.', 'No open incidents.')}</p> : <ul>{open.map(i => <li key={i.id}><b><bdi>{i.title}</bdi></b> <small className="muted">· {sev(i.severity)} · {fmt(i.createdAt)}</small></li>)}</ul>}
       {q.data?.capped && <p className="muted">{tr('القائمة تقرأ أحدث 50 حادثة فقط؛ قد توجد حادثة مفتوحة أقدم في تبويب الحوادث.', 'This list reads the newest 50 incidents only; an older open one may be in the Incidents tab.')}</p>}
       {q.updatedAt && <p className="muted">{tr('آخر فحص', 'Last checked')}: {fmt(q.updatedAt)}</p>}
+    </StateView></div>;
+}
+
+/** O19-11f / O19-11h: platform usage, read-only (GET /api/admin/usage, the same summary the CSV export uses). Totals, error rate,
+ * billed vs provider cost, the top 25 models and each day. Real rows only; a period with no calls says so. */
+type UsageTotals = { requests: number; errors: number; inputTokens: number; outputTokens: number; costMicroUsd: number; providerCostMicroUsd: number };
+type UsageInfo = { days: number; totals: UsageTotals | null; byModel: { model: string; requests: number; inputTokens: number; outputTokens: number; costMicroUsd: number }[]; daily: { day: string; requests: number; tokens: number; costMicroUsd: number }[] };
+export function usageFigures(t: UsageTotals | null) {
+  // Number(): SQL sums can come back as strings from some drivers; never join them as text.
+  const v = (x: unknown) => Number(x ?? NaN);
+  if (!t || !(v(t.requests) > 0)) return null;
+  const errorRate = v(t.errors) / v(t.requests);
+  const margin = v(t.costMicroUsd) - v(t.providerCostMicroUsd);
+  return { errorRate, marginMicroUsd: margin, tokens: v(t.inputTokens) + v(t.outputTokens) };
+}
+function UsageTab({ tr, fmt }: P) {
+  const [days, setDays] = useState(30);
+  const fetchUsage = useCallback(() => api<UsageInfo>('/api/admin/usage?days=' + days), [days]);
+  const ur = useAdminLoad(fetchUsage, d => !d.totals || Number(d.totals.requests) === 0);
+  const lang = tr('ar', 'en') as Lang;
+  const n = (x: number) => fmtNum(Number(x), lang);
+  const money = (micro: number) => <bdi dir="ltr">{fmtAmount(Math.round(Number(micro) / 10_000), 'USD', lang)}</bdi>;
+  const t = ur.data?.totals ?? null;
+  const f = usageFigures(t);
+  return <div className="dash-panel"><div className="panel-head"><h3>{tr('الاستخدام', 'Usage')}</h3>
+      <label>{tr('الفترة', 'Period')} <select value={days} onChange={e => setDays(Number(e.target.value))}>{[7, 30, 90].map(d => <option key={d} value={d}>{tr('آخر ' + n(d) + ' يومًا', 'Last ' + n(d) + ' days')}</option>)}</select></label></div>
+    <StateView r={ur} tr={tr} fmt={fmt} emptyText={tr('لا توجد طلبات API في هذه الفترة.', 'No API calls in this period.')}>
+      {t && f && <DataTable caption={tr('المجموع', 'Totals')} heads={[tr('الطلبات', 'Requests'), tr('نسبة الأخطاء', 'Error rate'), tr('الرموز', 'Tokens'), tr('المحصَّل من العملاء', 'Billed to customers'), tr('تكلفة المزوّد', 'Provider cost'), tr('الهامش', 'Margin')]}><tr><td>{n(t.requests)}</td><td><bdi dir="ltr">{fmtNum(f.errorRate * 100, lang, { maximumFractionDigits: 1 })}%</bdi> <small className="muted">({n(t.errors)})</small></td><td>{n(f.tokens)}</td><td>{money(t.costMicroUsd)}</td><td>{money(t.providerCostMicroUsd)}</td><td>{money(f.marginMicroUsd)}</td></tr></DataTable>}
+      <DataTable caption={tr('أعلى 25 نموذجًا حسب التكلفة', 'Top 25 models by cost')} heads={[tr('النموذج', 'Model'), tr('الطلبات', 'Requests'), tr('رموز الإدخال', 'Input tokens'), tr('رموز الإخراج', 'Output tokens'), tr('المحصَّل', 'Billed')]}>{(ur.data?.byModel ?? []).map(m => <tr key={m.model}><th scope="row"><bdi dir="ltr">{m.model}</bdi></th><td>{n(m.requests)}</td><td>{n(m.inputTokens)}</td><td>{n(m.outputTokens)}</td><td>{money(m.costMicroUsd)}</td></tr>)}</DataTable>
+      <DataTable caption={tr('كل يوم (UTC؛ أول يوم قد يكون جزئيًا)', 'Each day (UTC; the first day may be partial)')} heads={[tr('اليوم', 'Day'), tr('الطلبات', 'Requests'), tr('الرموز', 'Tokens'), tr('المحصَّل', 'Billed')]}>{(ur.data?.daily ?? []).map(d => <tr key={d.day}><th scope="row"><bdi dir="ltr">{d.day}</bdi></th><td>{n(d.requests)}</td><td>{n(d.tokens)}</td><td>{money(d.costMicroUsd)}</td></tr>)}</DataTable>
+      <p className="muted">{tr('المبالغ مقرّبة إلى أقرب سنت؛ أقل من سنت يظهر 0.00.', 'Amounts are rounded to the cent; less than a cent shows as 0.00.')}</p>
+      {ur.updatedAt && <p className="muted">{tr('آخر تحديث', 'Last updated')}: {fmt(ur.updatedAt)}</p>}
     </StateView></div>;
 }
 
