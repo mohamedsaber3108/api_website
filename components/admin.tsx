@@ -161,7 +161,9 @@ function PaymentsTab({ tr, fmt }: P) {
     {d && <p className="muted">{tr('آخر 30 يومًا، مزوّد حقيقي', 'Last 30 days, real provider')}: {line(d.counts)}</p>}
     {d && Object.values(d.testCounts).some(n => n > 0) && <p className="muted">{tr('بيانات تجريبية (المزوّد التجريبي)، لا تُحتسب أعلاه', 'Test data (stub provider), not counted above')}: {line(d.testCounts)}</p>}
     <StateView r={pr} tr={tr} fmt={fmt} emptyText={tr('لا توجد مدفوعات بهذه الحالة.', 'No payments with this status.')}><DataTable caption={tr('المدفوعات', 'Payments')} heads={[tr('الوقت', 'Time'), tr('العميل', 'Customer'), tr('المبلغ', 'Amount'), tr('الرصيد', 'Credit'), tr('المسترد', 'Refunded'), tr('الحالة', 'Status'), tr('المزوّد', 'Provider')]}>{(d?.payments ?? []).map(p => <tr key={p.id}><td>{fmt(p.createdAt)}</td><td><bdi dir="ltr">{p.email ?? p.userId}</bdi></td><td><bdi dir="ltr">{fmtAmount(p.amountMinor, p.currency, lang)}</bdi></td><td><bdi dir="ltr">{usd(p.creditMicroUsd)}</bdi></td><td>{p.refundedMinor > 0 ? <bdi dir="ltr">{fmtAmount(p.refundedMinor, p.currency, lang)}</bdi> : '-'}</td><td>{st(p.status)}</td><td><bdi dir="ltr">{p.provider}</bdi>{p.test && <> <small className="muted">({tr('بيانات تجريبية', 'test data')})</small></>}</td></tr>)}</DataTable>
-      <div className="form-row">{before && <button type="button" className="pill-link" onClick={() => setBefore(null)}>{tr('الأحدث', 'Newest')}</button>}{d?.nextBefore && <button type="button" className="pill-link" onClick={() => setBefore(d.nextBefore)}>{tr('أقدم', 'Older')}</button>}</div></StateView></div>;
+</StateView>
+    {/* Outside the state view, so an empty older page still offers the way back to the newest. */}
+    <div className="form-row">{before && <button type="button" className="pill-link" onClick={() => setBefore(null)}>{tr('الأحدث', 'Newest')}</button>}{d?.nextBefore && <button type="button" className="pill-link" onClick={() => setBefore(d.nextBefore)}>{tr('أقدم', 'Older')}</button>}</div></div>;
 }
 
 /** AD-07 / O19-11c: read-only roles catalogue. Built from the menu list and the server checks (lib/admin-roles.ts), not typed numbers. */
