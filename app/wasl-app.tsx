@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import snapshot from "../data/catalog-snapshot.json";
 import fxSnapshot from "../data/fx-snapshot.json";
 import type { CatalogModel } from "../lib/catalog";
@@ -10,6 +10,7 @@ import { Providers, Rankings } from "../components/discovery";
 import LiveTry from "../components/live-try";
 import AuthPage, { type AuthMode } from "../components/auth";
 import Dashboard from "../components/dashboard";
+import "./intro.css";
 import AdminConsole from "../components/admin";
 import Legal, { LEGAL_PAGES, legalTitle, type LegalPage } from "../components/legal";
 import { api, type SessionInfo } from "../lib/client-api";
@@ -56,6 +57,19 @@ export default function WaslApp({ initialLang = "ar" }: { initialLang?: Lang }) 
   const [currency, setCurrency] = useState<Currency>("USD");
   const { screen, navigate, close } = useRoute();
   const page = screen.page as Page;
+  const heroRef = useRef<HTMLElement>(null);
+  // FX-07: the hero intro plays once per tab; any click, key, wheel or touch ends it (intro.css). Layout effect: no flash on a repeat view.
+  useLayoutEffect(() => {
+    const el = heroRef.current;
+    if (!el) return;
+    const end = () => { el.dataset.intro = "done"; };
+    let seen = false;
+    try { seen = sessionStorage.getItem("wasl-intro") === "1"; sessionStorage.setItem("wasl-intro", "1"); } catch { seen = true; }
+    if (seen) { end(); return; }
+    const kinds = ["pointerdown", "keydown", "wheel", "touchmove"] as const;
+    for (const k of kinds) window.addEventListener(k, end, { once: true, passive: true });
+    return () => { for (const k of kinds) window.removeEventListener(k, end); };
+  }, [page]);
   const path = buildUrl(screen);
   const [menu, setMenu] = useState(false);
   const [providerPreset, setProviderPreset] = useState<string | undefined>(undefined);
@@ -171,7 +185,7 @@ export default function WaslApp({ initialLang = "ar" }: { initialLang?: Lang }) 
     </div>{menu && <nav id="mobile-nav" className="mobile-nav" aria-label={isAr ? "القائمة الرئيسية" : "Main menu"}>{(["home", "models", "providers", "rankings", "pricing", "playground", "docs", "dashboard"] as Page[]).map(p => <button key={p} aria-current={page === p ? "page" : undefined} onClick={() => go(p)}>{t.nav[p]} <ArrowUpRight size={16} /></button>)}<button type="button" className="mobile-theme" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>{theme === "light" ? (isAr ? "الوضع الداكن" : "Dark mode") : (isAr ? "الوضع الفاتح" : "Light mode")} {theme === "light" ? <Moon size={16} /> : <Sun size={16} />}</button></nav>}</header>
 
     {page === "home" && <main>
-      <section className="hero"><div className="hero-backdrop" aria-hidden="true"><div className="backdrop-grid" /><div className="backdrop-glow" /><div className="backdrop-grain" /></div><div className="hero-grid"><div className="hero-copy"><div className="eyebrow"><span className="eyebrow-line" />{t.eyebrow}</div><h1>{t.hero1}<br /><span>{t.hero2}</span></h1><p>{t.heroDesc}</p><div className="hero-actions"><button className="button-primary" onClick={() => go("models")}>{t.explore}<span className="button-arrow">{isAr ? <ArrowLeft size={18} /> : <ArrowRight size={18} />}</span></button><button className="button-text" onClick={() => go("docs")}>{t.api} <ArrowUpRight size={17} /></button></div><div className="hero-proof"><span className="proof-icon"><Check size={14} /></span>{isAr ? "API موحد" : "Unified API"}<i />{isAr ? "تسعير حسب الاستخدام" : "Usage-based pricing"}<i />{isAr ? "نماذج متعددة" : "Multiple models"}</div></div>
+      <section className="hero" ref={heroRef}><div className="hero-backdrop" aria-hidden="true"><div className="backdrop-grid" /><div className="backdrop-glow" /><div className="backdrop-grain" /></div><div className="hero-grid"><div className="hero-copy"><div className="eyebrow"><span className="eyebrow-line" />{t.eyebrow}</div><h1>{t.hero1}<br /><span>{t.hero2}</span></h1><p>{t.heroDesc}</p><div className="hero-actions"><button className="button-primary" onClick={() => go("models")}>{t.explore}<span className="button-arrow">{isAr ? <ArrowLeft size={18} /> : <ArrowRight size={18} />}</span></button><button className="button-text" onClick={() => go("docs")}>{t.api} <ArrowUpRight size={17} /></button></div><div className="hero-proof"><span className="proof-icon"><Check size={14} /></span>{isAr ? "API موحد" : "Unified API"}<i />{isAr ? "تسعير حسب الاستخدام" : "Usage-based pricing"}<i />{isAr ? "نماذج متعددة" : "Multiple models"}</div></div>
       <div className="hero-art" aria-label={isAr ? "معاينة واجهة API" : "API interface preview"}><div className="orbit orbit-1" /><div className="orbit orbit-2" /><div className="orbit orbit-3" /><div className="float-chip chip-a"><span className="chip-symbol" style={{ color: "#c97659" }}>✳</span> <span lang="en">Claude</span> <span className="chip-check"><Check size={11} /></span></div><div className="float-chip chip-b"><span className="chip-symbol" style={{ color: "#4874de" }}>✦</span> <span lang="en">Gemini</span> <span className="chip-check"><Check size={11} /></span></div><div className="float-chip chip-c"><span className="chip-symbol">◎</span> <span lang="en">GPT</span> <span className="chip-check"><Check size={11} /></span></div>
         <div className="console-card"><div className="console-head"><span className="console-led" /><span>api.wasl.ai</span><span className="console-status"><span /> <span lang="en">PREVIEW</span></span></div><div className="console-body"><div className="console-comment">{"// "}{isAr ? "نموذج واحد أم عشرات؟ نفس الواجهة." : "One model or many. Same interface."}</div><div><span className="code-purple">const</span> response = <span className="code-purple">await</span> wasl.chat.create({"{"}</div><div className="code-indent">model: <span className="code-green">&quot;openai/gpt-4.1&quot;</span>,</div><div className="code-indent">messages: [<span className="code-green">&quot;Build something amazing&quot;</span>]</div><div>{"}"});</div><div className="code-space" /><div className="console-result"><span>↳</span> {isAr ? "مرحبًا، لنبدأ البناء." : "Hello, let's build."}<span className="typing-cursor" /></div></div><div className="console-foot"><span><span className="foot-dot" /> {isAr ? "عرض توضيحي" : "Illustration"}</span><span>WASL UI <Zap size={12} /></span></div></div><div className="art-star star-one">✳</div><div className="art-star star-two">✦</div></div></div><div className="hero-bottom"><span aria-hidden="true">01 / 04</span><span>{t.scroll} <ArrowRight size={15} /></span><span aria-hidden="true" lang="en">SCROLL TO EXPLORE ↓</span></div></section>
       <section className="brand-strip"><div className="strip-inner"><span>{t.sources}<small style={{ display: "block" }}>{t.sourcesNote}</small></span><div className="strip-logos" lang="en"><b><span>◎</span> OpenAI</b><b><span>✳</span> Anthropic</b><b><span>✦</span> Google</b><b><span>◈</span> DeepSeek</b><b><span>∞</span> Meta</b></div></div></section>

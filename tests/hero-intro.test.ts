@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+// FX-07: hero intro. Reads the CSS and the app source as text.
+const root = path.resolve(__dirname, '..');
+const read = (f: string) => readFileSync(path.join(root, f), 'utf8');
+const css = read('app/intro.css');
+const app = read('app/wasl-app.tsx');
+
+describe('hero intro (FX-07)', () => {
+  it('is loaded by the home app and bound to the hero', () => {
+    expect(app).toContain('import "./intro.css";');
+    expect(app).toContain('<section className="hero" ref={heroRef}>');
+  });
+
+  it('every intro rule sits inside the reduced-motion guard and stops once data-intro is done', () => {
+    const guard = css.indexOf('@media (prefers-reduced-motion:no-preference){');
+    expect(guard).toBeGreaterThan(-1);
+    const rules = css.slice(guard);
+    const first = css.indexOf('.hero:not([data-intro="done"])');
+    expect(first).toBeGreaterThan(guard);
+    for (const line of rules.split('\n').filter(l => l.includes('animation'))) expect(line).toContain('.hero:not([data-intro="done"])');
+  });
+
+  it('is short: everything has landed by 2 s, and the buttons by 1.1 s', () => {
+    const runs = [...css.matchAll(/(\.[a-z-]+|h1|\.hero-copy>p)\{animation:intro-(?:rise|fade) (\d+)ms [^ ]+ (\d+)ms both\}/g)].map(m => ({ sel: m[1], end: Number(m[2]) + Number(m[3]) }));
+    expect(runs.map(r => r.sel)).toEqual(['.eyebrow', 'h1', '.hero-copy>p', '.hero-actions', '.hero-proof', '.hero-art']);
+    expect(Math.max(...runs.map(r => r.end))).toBeLessThanOrEqual(2000);
+    expect(runs.find(r => r.sel === '.hero-actions')!.end).toBeLessThanOrEqual(1100);
+  });
+
+  it('gives each element its own full animation value, so a later delay is never lost to selector weight', () => {
+    expect(css).not.toContain('animation-delay');
+    expect(css).not.toContain(':is(');
+  });
+
+  it('ends visible (opacity 1) and moves with opacity and translate only', () => {
+    expect(css).toMatch(/@keyframes intro-rise\{from\{opacity:0;translate:0 var\(--usam-motion-distance-slide\)\}to\{opacity:1;translate:0 0\}\}/);
+    expect(css).toMatch(/@keyframes intro-fade\{from\{opacity:0\}to\{opacity:1\}\}/);
+    expect(css).not.toMatch(/transform/);
+  });
+
+  it('can be skipped by any click, key, wheel or touch, and plays once per tab', () => {
+    expect(app).toContain('const kinds = ["pointerdown", "keydown", "wheel", "touchmove"] as const;');
+    expect(app).toContain('el.dataset.intro = "done"');
+    expect(app).toMatch(/sessionStorage\.getItem\("wasl-intro"\) === "1"/);
+    expect(app).toContain('catch { seen = true; }'); // storage blocked: no intro rather than an intro on every view
+  });
+});
