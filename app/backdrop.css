@@ -1,0 +1,16 @@
+/* FX-08: layered hero and CTA backdrop (grid, glow, grain), light and dark. Static under reduced motion. */
+:root{--backdrop-line:rgba(33,41,39,.07);--backdrop-glow:rgba(238,100,57,.16);--backdrop-grain-opacity:.05}
+:root[data-theme="dark"]{--backdrop-line:rgba(255,255,255,.055);--backdrop-glow:rgba(238,100,57,.14);--backdrop-grain-opacity:.07}
+.hero{overflow:hidden;isolation:isolate}
+.hero-grid,.hero-bottom{position:relative;z-index:1}
+.hero-backdrop{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.backdrop-grid{position:absolute;inset:0;background-image:linear-gradient(to right,var(--backdrop-line) 1px,transparent 1px),linear-gradient(to bottom,var(--backdrop-line) 1px,transparent 1px);background-size:48px 48px;-webkit-mask-image:radial-gradient(ellipse 75% 65% at 50% 40%,#000 25%,transparent 78%);mask-image:radial-gradient(ellipse 75% 65% at 50% 40%,#000 25%,transparent 78%)}
+.backdrop-glow{position:absolute;width:620px;height:620px;inset-inline-end:-140px;top:-220px;border-radius:50%;background:radial-gradient(circle,var(--backdrop-glow),transparent 65%);animation:backdrop-drift calc(var(--usam-motion-duration-hero) * 4) var(--usam-motion-easing-standard) infinite alternate}
+.backdrop-grain{position:absolute;inset:0;opacity:var(--backdrop-grain-opacity);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+/* CTA: white text on #ee6439 must not get lighter behind it, so the glow is a dark tint and the lines stay faint. Same in both themes. */
+.cta-section .hero-backdrop{--backdrop-line:rgba(255,255,255,.05);--backdrop-glow:rgba(120,30,0,.14);--backdrop-grain-opacity:.05}
+.cta-section .backdrop-grid{-webkit-mask-image:radial-gradient(ellipse 70% 80% at 70% 50%,#000 20%,transparent 75%);mask-image:radial-gradient(ellipse 70% 80% at 70% 50%,#000 20%,transparent 75%)}
+[dir="rtl"] .cta-section .backdrop-grid{-webkit-mask-image:radial-gradient(ellipse 70% 80% at 30% 50%,#000 20%,transparent 75%);mask-image:radial-gradient(ellipse 70% 80% at 30% 50%,#000 20%,transparent 75%)}
+@keyframes backdrop-drift{from{transform:translate3d(0,0,0)}to{transform:translate3d(-40px,30px,0)}}
+@media(prefers-reduced-motion:reduce){.backdrop-glow{animation:none}}
+@media(max-width:780px){.backdrop-grid{background-size:36px 36px}.backdrop-glow{width:420px;height:420px;top:-160px}}
