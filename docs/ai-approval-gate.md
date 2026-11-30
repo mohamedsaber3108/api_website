@@ -9,7 +9,7 @@ An agent or tool may be turned on only when every line below has an answer in it
 | Who approved it, and when | the PR: owner or chat-3 ruling, with the date |
 | What it may read | a list of tools in `lib/admin-ai/registry.ts`, each with a required permission |
 | What it may write | none, unless a human approves each write (approval request, like `admin_requests`) |
-| Who may call it | staff role and fresh MFA, as `ACTION_GUARDS` in `lib/admin-guards.ts` |
+| Who may call it | staff role from `ACTION_GUARDS` in `lib/admin-guards.ts` (passed to requireRole), plus an MFA-verified session (all staff, lib/server/auth.ts) and fresh MFA (assertRecentMfa, lib/server/mfa.ts) for any write |
 | Limits | per-person rate limit and a daily cap (today 30 per 10 min and 200 per day) |
 | Cost | token and cost tracking per call, shown in the admin Usage tab |
 | Audit | every call and every refusal writes an audit row with source ai; no e-mail or secret in the row |
