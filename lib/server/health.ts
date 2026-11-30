@@ -24,7 +24,16 @@ export async function healthReport() {
     email: features.email() ? 'available' : 'not_configured',
   };
   const status = database === 'available' ? 'ok' : 'degraded';
-  return { status, ...report };
+  return { status, ...report, version: deployedVersion() };
+}
+
+/**
+ * SE-17: the commit this release was built from. deploy/release.sh writes GIT_SHA into the runtime env file.
+ * Only a full 40-character hex sha is trusted; anything else (unset, a typo) reports "unknown". The first 12 characters are shown.
+ */
+export function deployedVersion(): string {
+  const sha = typeof env.GIT_SHA === 'string' ? env.GIT_SHA.trim().toLowerCase() : '';
+  return /^[0-9a-f]{40}$/.test(sha) ? sha.slice(0, 12) : 'unknown';
 }
 
 export async function openIncidents(limit = 10) {
