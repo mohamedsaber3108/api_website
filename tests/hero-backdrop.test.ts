@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { CSP_VALUE } from '../lib/server/security-headers';
 
 // FX-08: layered backdrop (grid, glow, grain) on the home hero and the final call-to-action. Reads the source as text.
 const root = path.resolve(__dirname, '..');
@@ -44,5 +45,26 @@ describe('hero backdrop (FX-08)', () => {
   it('loads nothing from another host: the grain is an inline data image (CSP img-src self data:)', () => {
     expect(css).not.toMatch(/url\(['"]?https?:/);
     expect(css).toContain('url("data:image/svg+xml,');
+  });
+
+  it('the CSP allows the inline grain image', () => {
+    expect(CSP_VALUE).toContain("img-src 'self' data:");
+  });
+
+  it('never lightens the orange CTA behind white text: a dark glow, faint lines, grain .05 in both themes', () => {
+    const rule = css.match(/\.cta-section \.hero-backdrop\{([^}]*)\}/)?.[1] ?? '';
+    const glow = rule.match(/--backdrop-glow:rgba\((\d+),(\d+),(\d+),([.\d]+)\)/);
+    expect(glow).toBeTruthy();
+    const [r, g, b] = glow!.slice(1, 4).map(Number);
+    expect(Math.max(r, g, b)).toBeLessThan(0xee); // darker than the CTA orange #ee6439 on every channel it could raise
+    expect(r).toBeLessThan(0xee); expect(g).toBeLessThan(0x64); expect(b).toBeLessThan(0x39);
+    const line = Number(rule.match(/--backdrop-line:rgba\(255,255,255,([.\d]+)\)/)?.[1]);
+    expect(line).toBeLessThanOrEqual(0.05);
+    expect(rule).toContain('--backdrop-grain-opacity:.05');
+  });
+
+  it('mirrors the CTA grid mask for Arabic and isolates the hero stacking', () => {
+    expect(css).toMatch(/\[dir="rtl"\] \.cta-section \.backdrop-grid\{[^}]*at 30% 50%/);
+    expect(css).toMatch(/\.hero\{[^}]*isolation:isolate/);
   });
 });
