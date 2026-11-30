@@ -4,6 +4,7 @@ import { getDb } from '../../../../db';
 import { pricePoints } from '../../../../db/schema';
 import { audit } from '../../../../lib/server/audit';
 import { requireRole } from '../../../../lib/server/auth';
+import { ACTION_GUARDS } from '../../../../lib/admin-guards';
 import { fail, handle, json, parseBody, requireSameOrigin } from '../../../../lib/server/http';
 import { assertRecentMfa } from '../../../../lib/server/mfa';
 import { ALLOWED_CURRENCIES, MAX_AMOUNT_MINOR, MAX_CREDITS, PACKAGE_ID_RE } from '../../../../lib/server/prices';
@@ -33,7 +34,7 @@ const moved = (from: number, to: number) => from > 0 && Math.abs(to - from) / fr
  */
 export const PUT = handle(async request => {
   requireSameOrigin(request);
-  const admin = await requireRole(request, 'super_admin');
+  const admin = await requireRole(request, ...ACTION_GUARDS['price-change']);
   assertRecentMfa(admin);
   const body = await parseBody(request, z.object({
     packageId: z.string().regex(PACKAGE_ID_RE),

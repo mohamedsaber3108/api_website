@@ -5,6 +5,7 @@ import { accounts, apiKeys, sessions } from '../../../../../db/schema';
 import { audit, auditDenied } from '../../../../../lib/server/audit';
 import { createRequest } from '../../../../../lib/server/approvals';
 import { effectiveRole, isAdminRole, requireRole } from '../../../../../lib/server/auth';
+import { ACTION_GUARDS } from '../../../../../lib/admin-guards';
 import { HttpError, fail, handle, json, parseBody, requireSameOrigin } from '../../../../../lib/server/http';
 
 export const dynamic = 'force-dynamic';
@@ -27,7 +28,7 @@ export const PATCH = handle<{ id: string }>(async (request, ctx) => {
   // The target counts as an admin by its effective role too, so an ADMIN_EMAILS admin is protected before any super_admin exists.
   const targetRole = (await effectiveRole(target.role, target.email, !!target.verified)).role;
   const promoting = body.role === 'admin' || body.role === 'super_admin';
-  if ((promoting || isAdminRole(targetRole)) && admin.role !== 'super_admin') {
+  if ((promoting || isAdminRole(targetRole)) && !(ACTION_GUARDS['admin-change'] as readonly string[]).includes(admin.role)) {
     await auditDenied(request, admin.userId, 'admin.user_update_denied', target0, 'super_admin_required', { actorRole: admin.role });
     throw new HttpError(403, 'Only a super admin can create or change admins.', 'super_admin_required');
   }
