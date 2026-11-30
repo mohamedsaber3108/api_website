@@ -39,4 +39,13 @@ describe('card entrance (FX-05)', () => {
   it('targets the home model cards, the feature cards and the catalog grid', () => {
     for (const s of ['.featured-grid>*', '.feature-grid>.feature-card', '.explorer-grid>*']) expect(css).toContain(s);
   });
+
+  it('no wrapper between the cards and the page is a scroll container that never scrolls (site-shell clips, not hidden)', () => {
+    const g = read('app/globals.css');
+    expect(g).toContain('.site-shell{overflow:hidden;overflow:clip;min-height:100vh}');
+  });
+
+  it('print shows every card with no animation', () => {
+    expect(css).toContain('@media print{.featured-grid>*,.feature-grid>.feature-card,.explorer-grid>*{animation:none}}');
+  });
 });
