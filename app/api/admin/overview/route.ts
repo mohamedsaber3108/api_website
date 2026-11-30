@@ -1,10 +1,13 @@
-import { and, desc, eq, gte, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import { getDb } from '../../../../db';
 import { accounts, apiKeys, creditLedger, payments, supportTickets, usageEvents } from '../../../../db/schema';
 import { requireRole } from '../../../../lib/server/auth';
 import { handle, json } from '../../../../lib/server/http';
 
 export const dynamic = 'force-dynamic';
+
+/** A payment that was taken. The refund webhook moves it to refunded or partially_refunded, so those still count as paid money. */
+const SETTLED = ['paid', 'refunded', 'partially_refunded'] as const;
 
 export const GET = handle(async request => {
   await requireRole(request, 'admin', 'support');
@@ -14,7 +17,7 @@ export const GET = handle(async request => {
     db.select({ total: sql<number>`COUNT(*)`, last30: sql<number>`COALESCE(SUM(CASE WHEN ${accounts.createdAt} >= ${since} THEN 1 ELSE 0 END), 0)` }).from(accounts).where(eq(accounts.status, 'active')),
     db.select({ total: sql<number>`COUNT(*)` }).from(apiKeys).where(isNull(apiKeys.revokedAt)),
     db.select({ total: sql<number>`COUNT(*)` }).from(supportTickets).where(eq(supportTickets.status, 'open')),
-    db.select({ amountMinor: sql<number>`COALESCE(SUM(${payments.amountMinor} - ${payments.refundedMinor}), 0)` }).from(payments).where(and(eq(payments.status, 'paid'), gte(payments.completedAt, since))),
+    db.select({ amountMinor: sql<number>`COALESCE(SUM(${payments.amountMinor} - ${payments.refundedMinor}), 0)` }).from(payments).where(and(inArray(payments.status, [...SETTLED]), gte(payments.completedAt, since))),
     db
       .select({
         requests: sql<number>`COUNT(*)`,
@@ -34,12 +37,12 @@ export const GET = handle(async request => {
       verified: sql<number>`COALESCE(SUM(CASE WHEN ${accounts.emailVerifiedAt} IS NOT NULL THEN 1 ELSE 0 END), 0)`,
       withKey: sql<number>`(SELECT COUNT(DISTINCT ${apiKeys.userId}) FROM ${apiKeys} WHERE ${apiKeys.userId} IN (${cohort}))`,
       firstCall: sql<number>`(SELECT COUNT(DISTINCT ${usageEvents.userId}) FROM ${usageEvents} WHERE ${usageEvents.userId} IN (${cohort}))`,
-      paid: sql<number>`(SELECT COUNT(DISTINCT ${payments.userId}) FROM ${payments} WHERE ${payments.status} = 'paid' AND ${payments.userId} IN (${cohort}))`,
+      paid: sql<number>`(SELECT COUNT(DISTINCT ${payments.userId}) FROM ${payments} WHERE ${payments.status} IN ('paid', 'refunded', 'partially_refunded') AND ${payments.userId} IN (${cohort}))`,
     }).from(accounts).where(gte(accounts.createdAt, since)),
     db.select({
       paidMinor: sql<number>`COALESCE(SUM(${payments.amountMinor}), 0)`,
       refundedMinor: sql<number>`COALESCE(SUM(${payments.refundedMinor}), 0)`,
-    }).from(payments).where(and(eq(payments.status, 'paid'), gte(payments.completedAt, since))),
+    }).from(payments).where(and(inArray(payments.status, [...SETTLED]), gte(payments.completedAt, since))),
     db.select({
       total: sql<number>`COUNT(*)`,
       failed: sql<number>`COALESCE(SUM(CASE WHEN ${usageEvents.status} <> 'ok' THEN 1 ELSE 0 END), 0)`,
