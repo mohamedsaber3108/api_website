@@ -1,7 +1,7 @@
 import handler from "vinext/server/fetch-handler";
 import { runWithConnectorBinding } from "../lib/connector-context";
 import { initEngines } from "../lib/engines/init";
-import { withSecurityHeaders } from "../lib/server/security-headers";
+import { newNonce, nonceRequest, withSecurityHeaders } from "../lib/server/security-headers";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 
 const worker = {
@@ -26,8 +26,12 @@ const worker = {
         },
       };
     }
-    return Promise.resolve(runWithConnectorBinding(binding, () => handler.fetch(request, env, ctx))).then((response) =>
-      import.meta.env.DEV ? response : withSecurityHeaders(request, response),
+    if (import.meta.env.DEV) return Promise.resolve(runWithConnectorBinding(binding, () => handler.fetch(request, env, ctx)));
+    // SE-14: one nonce per request, given to the framework's inline scripts and to the enforced CSP.
+    const nonce = newNonce();
+    const inner = nonceRequest(request, nonce);
+    return Promise.resolve(runWithConnectorBinding(binding, () => handler.fetch(inner, env, ctx))).then((response) =>
+      withSecurityHeaders(request, response, nonce),
     );
   },
 };
