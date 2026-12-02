@@ -44,13 +44,17 @@ export function newNonce(): string {
 
 /**
  * Hands the nonce to the framework, which reads it from the request's CSP header.
- * Only GET and HEAD carry it (page renders); a client-sent CSP header is always replaced.
+ * A client-sent CSP header is always removed; only GET and HEAD (page renders) get the nonce.
+ * A request with no client CSP header and a method other than GET/HEAD passes through untouched.
  */
 export function nonceRequest(request: Request, nonce: string): Request {
-  if (request.method !== 'GET' && request.method !== 'HEAD') return request;
+  const page = request.method === 'GET' || request.method === 'HEAD';
+  const sent = request.headers.has('content-security-policy') || request.headers.has('content-security-policy-report-only');
+  if (!page && !sent) return request;
   const headers = new Headers(request.headers);
+  headers.delete('content-security-policy');
   headers.delete('content-security-policy-report-only');
-  headers.set('content-security-policy', cspValue(nonce));
+  if (page) headers.set('content-security-policy', cspValue(nonce));
   return new Request(request, { headers });
 }
 

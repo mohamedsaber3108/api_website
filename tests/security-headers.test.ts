@@ -65,6 +65,10 @@ describe('security headers', () => {
     expect(out.url).toBe(sent.url);
     const post = new Request('http://example.test/api/x', { method: 'POST', body: 'b' });
     expect(nonceRequest(post, n)).toBe(post);
+    const forged = nonceRequest(new Request('http://example.test/api/x', { method: 'POST', body: 'b', headers: { 'content-security-policy': "script-src 'nonce-attacker'", 'content-type': 'text/plain' } }), n);
+    expect(forged.headers.get('content-security-policy')).toBeNull();
+    expect(forged.headers.get('content-type')).toBe('text/plain');
+    expect(await forged.text()).toBe('b');
   });
   it('keeps nosniff and referrer policy', () => {
     const h = securityHeaders(http);
