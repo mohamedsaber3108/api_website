@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { ADMIN_SECTIONS } from '../lib/admin-nav';
+import { PAGES } from '../lib/route-state';
 
 // TE-11b: a path no screen owns answers 404 from the server, and the client starts on "not-found".
 vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('NEXT_NOT_FOUND'); } }));
@@ -14,8 +16,15 @@ describe('catch-all route', () => {
   it.each([[['zzz-nope']], [['legal', 'privacy']], [['models', 'x', 'y']], [['admin', 'nope']], [['not-found']], [['api', 'v1', 'nope']]])('404 for %j', async slug => {
     await expect(page(slug)).rejects.toThrow('NEXT_NOT_FOUND');
   });
-  it.each([[['models']], [['privacy']], [['dashboard']], [['admin']], [['docs']], [['status']]])('renders %j', async slug => {
-    await expect(page(slug)).resolves.toBeTruthy();
+  it('renders every top-level page', async () => {
+    for (const p of PAGES) await expect(page([p]), p).resolves.toBeTruthy();
+  });
+  it('renders every admin section and 404s deeper admin paths', async () => {
+    for (const sec of ADMIN_SECTIONS) await expect(page(['admin', sec.id]), sec.id).resolves.toBeTruthy();
+    await expect(page(['admin', ADMIN_SECTIONS[0].id, 'x'])).rejects.toThrow('NEXT_NOT_FOUND');
+  });
+  it('404s a page name in another case, as the client does', async () => {
+    await expect(page(['Models'])).rejects.toThrow('NEXT_NOT_FOUND');
   });
 });
 
