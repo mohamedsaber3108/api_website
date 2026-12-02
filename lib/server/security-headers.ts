@@ -3,29 +3,56 @@
  * Pure functions (no Workers imports) so they can be unit tested.
  */
 
-/** Switch to 'Content-Security-Policy' once the report-only run shows no violations. */
-export const CSP_HEADER_NAME = 'Content-Security-Policy-Report-Only';
+/** SE-14: the CSP is enforced. Each HTML response carries a fresh script nonce. */
+export const CSP_HEADER_NAME = 'Content-Security-Policy';
 
 /**
- * shortcut: 'unsafe-inline' for script-src is needed while the framework emits inline bootstrap
- * scripts without a nonce; upgrade to a per-request nonce, then drop it, before enforcing.
+ * script-src has no 'unsafe-inline': the framework's inline bootstrap scripts carry a per-request nonce
+ * (vinext reads it from the request's content-security-policy header, see nonceRequest).
  * style-src keeps 'unsafe-inline' because the UI uses React style attributes.
  * No 'unsafe-eval'. OpenRouter catalog calls are made server side, so connect-src is 'self' only.
  */
-export const CSP_DIRECTIVES = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
-  "font-src 'self'",
-  "connect-src 'self'",
-  "object-src 'none'",
-  "frame-ancestors 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-] as const;
+export function cspDirectives(nonce?: string): string[] {
+  return [
+    "default-src 'self'",
+    nonce ? `script-src 'self' 'nonce-${nonce}'` : "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ];
+}
 
-export const CSP_VALUE = CSP_DIRECTIVES.join('; ');
+export function cspValue(nonce?: string): string {
+  return cspDirectives(nonce).join('; ');
+}
+
+/** The policy with no nonce: no inline script at all. */
+export const CSP_VALUE = cspValue();
+
+/** 16 random bytes, base64: a fresh script nonce for one response. */
+export function newNonce(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+/**
+ * Hands the nonce to the framework, which reads it from the request's CSP header.
+ * Only GET and HEAD carry it (page renders); a client-sent CSP header is always replaced.
+ */
+export function nonceRequest(request: Request, nonce: string): Request {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return request;
+  const headers = new Headers(request.headers);
+  headers.delete('content-security-policy-report-only');
+  headers.set('content-security-policy', cspValue(nonce));
+  return new Request(request, { headers });
+}
 
 /** 180 days. */
 export const HSTS_VALUE = 'max-age=15552000';
@@ -40,9 +67,9 @@ export function isHttps(request: Request): boolean {
   }
 }
 
-export function securityHeaders(request: Request): Record<string, string> {
+export function securityHeaders(request: Request, nonce?: string): Record<string, string> {
   const headers: Record<string, string> = {
-    [CSP_HEADER_NAME]: CSP_VALUE,
+    [CSP_HEADER_NAME]: cspValue(nonce),
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
   };
@@ -51,9 +78,9 @@ export function securityHeaders(request: Request): Record<string, string> {
 }
 
 /** Adds the headers to a response. A header the route already set (e.g. the invoice page CSP) is kept. */
-export function withSecurityHeaders(request: Request, response: Response): Response {
-  const extra = securityHeaders(request);
-  const hasCsp = response.headers.has('Content-Security-Policy') || response.headers.has(CSP_HEADER_NAME);
+export function withSecurityHeaders(request: Request, response: Response, nonce?: string): Response {
+  const extra = securityHeaders(request, nonce);
+  const hasCsp = response.headers.has('Content-Security-Policy') || response.headers.has('Content-Security-Policy-Report-Only');
   const out = new Response(response.body, response);
   for (const [name, value] of Object.entries(extra)) {
     if (name === CSP_HEADER_NAME && hasCsp) continue;
