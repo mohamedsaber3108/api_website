@@ -3,13 +3,19 @@ import { getDb } from '../../../../db';
 import { accounts, apiKeys, invoices, payments, supportTickets, ticketMessages, usageEvents } from '../../../../db/schema';
 import { audit } from '../../../../lib/server/audit';
 import { requireUser } from '../../../../lib/server/auth';
-import { handle } from '../../../../lib/server/http';
+import { HttpError, handle } from '../../../../lib/server/http';
 import { rateLimit } from '../../../../lib/server/ratelimit';
 
 export const dynamic = 'force-dynamic';
 
 /** Usage rows in one export: enough for a long history, bounded so one request stays small. */
-const EXPORT_USAGE_LIMIT = 50_000;
+export const EXPORT_USAGE_LIMIT = 50_000;
+
+/** Bad stored preferences must not break the export: keep the raw text instead of a 500. */
+function readPreferences(raw: string | null): unknown {
+  if (!raw) return {};
+  try { return JSON.parse(raw); } catch { return { unreadable: raw }; }
+}
 
 /**
  * AI-14 gap: one download of the signed-in person's own data, as JSON. Their own rows only.
@@ -17,6 +23,9 @@ const EXPORT_USAGE_LIMIT = 50_000;
  * Limited to 3 exports per hour per account, and each export writes an audit row.
  */
 export const GET = handle(async request => {
+  // A link on another site must not spend this account's 3-an-hour quota (browsers send Sec-Fetch-Site).
+  const site = request.headers.get('sec-fetch-site');
+  if (site === 'cross-site' || site === 'same-site') throw new HttpError(403, 'Invalid origin', 'invalid_origin');
   const user = await requireUser(request);
   await rateLimit(`account:export:${user.userId}`, 3, 3600, 'Too many exports. Please try again in an hour.');
   const db = getDb();
@@ -32,7 +41,7 @@ export const GET = handle(async request => {
   const msgs = ids.length ? await db.select({ ticketId: ticketMessages.ticketId, authorRole: ticketMessages.authorRole, body: ticketMessages.body, createdAt: ticketMessages.createdAt }).from(ticketMessages).where(inArray(ticketMessages.ticketId, ids)).orderBy(ticketMessages.createdAt) : [];
   const body = {
     exportedAt: new Date().toISOString(),
-    account: acct ? { ...acct, preferences: acct.preferences ? JSON.parse(acct.preferences) : {} } : null,
+    account: acct ? { ...acct, preferences: readPreferences(acct.preferences) } : null,
     apiKeys: keys,
     usage: { rows: usage, truncated: usage.length >= EXPORT_USAGE_LIMIT },
     payments: pays,
@@ -40,7 +49,7 @@ export const GET = handle(async request => {
     supportTickets: tickets.map(({ id, ...t }) => ({ ...t, messages: msgs.filter(m => m.ticketId === id).map(({ ticketId: _t, ...m }) => m) })),
   };
   await audit(request, user.userId, 'account.exported', { type: 'account', id: user.userId }, { usageRows: usage.length, tickets: tickets.length });
-  return new Response(JSON.stringify(body, null, 2), {
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment; filename="wasl-my-data.json"', 'Cache-Control': 'private, no-store' },
+  return new Response(JSON.stringify(body), {
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment; filename="wasl-my-data.json"', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' },
   });
 });

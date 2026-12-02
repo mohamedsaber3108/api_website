@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import * as route from '../app/api/account/export/route';
 import { getDb } from '../db';
-import { apiKeys, auditLogs, payments, supportTickets, ticketMessages, usageEvents } from '../db/schema';
+import { accounts, apiKeys, auditLogs, payments, supportTickets, ticketMessages, usageEvents } from '../db/schema';
 import { makeUser, req, startDb } from './helpers/db';
 
 // AI-14 gap: a customer downloads their own data; nothing secret, nothing of anyone else.
@@ -10,7 +10,7 @@ let h: Awaited<ReturnType<typeof startDb>>;
 beforeAll(async () => { h = await startDb(); });
 afterAll(async () => { await h.dispose(); });
 const ctx = { params: Promise.resolve({}) };
-const get = (cookie?: string) => route.GET(req('/api/account/export', { cookie }), ctx);
+const get = (cookie?: string, headers?: Record<string, string>) => route.GET(req('/api/account/export', { cookie, headers }), ctx);
 
 describe('GET /api/account/export', () => {
   it('needs a signed-in person', async () => {
@@ -51,5 +51,56 @@ describe('GET /api/account/export', () => {
     const u = await makeUser();
     for (let i = 0; i < 3; i++) expect((await get(u.cookie)).status).toBe(200);
     expect((await get(u.cookie)).status).toBe(429);
+  });
+
+  it('refuses a deleted account', async () => {
+    const u = await makeUser({ status: 'deleted' });
+    expect((await get(u.cookie)).status).toBe(401);
+  });
+
+  it('leaves out tickets with the same e-mail but another or no account', async () => {
+    const u = await makeUser();
+    const other = await makeUser();
+    const now = Date.now();
+    await getDb().insert(supportTickets).values([
+      { id: 't-exp-mine', userId: u.userId, email: u.email, name: 'N', subject: 'Mine', message: 'a', status: 'open', createdAt: now },
+      { id: 't-exp-other', userId: other.userId, email: u.email, name: 'N', subject: 'OtherAccount', message: 'b', status: 'open', createdAt: now },
+      { id: 't-exp-anon', userId: null, email: u.email, name: 'N', subject: 'NoAccount', message: 'c', status: 'open', createdAt: now },
+    ] as never);
+    const text = await (await get(u.cookie)).text();
+    const b = JSON.parse(text);
+    expect(b.supportTickets.map((t: { subject: string }) => t.subject)).toEqual(['Mine']);
+    expect(text).not.toMatch(/"ip"/i);
+    expect(text).not.toContain('"id"');
+  });
+
+  it('marks usage as truncated only at the row limit', async () => {
+    const u = await makeUser();
+    const db = getDb();
+    const now = Date.now();
+    expect(JSON.parse(await (await get(u.cookie)).text()).usage.truncated).toBe(false);
+    // D1 caps bound parameters per statement, so build the rows in SQL.
+    await db.run(sql`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${route.EXPORT_USAGE_LIMIT})
+      INSERT INTO usage_events (id, user_id, model, input_tokens, output_tokens, cost_micro_usd, created_at, request_id, status)
+      SELECT 'ue-tr-' || i, ${u.userId}, 'm', 1, 1, 1, ${now}, 'rq-tr-' || i, 'ok' FROM n`);
+    const b = JSON.parse(await (await get(u.cookie)).text());
+    expect(b.usage.rows).toHaveLength(route.EXPORT_USAGE_LIMIT);
+    expect(b.usage.truncated).toBe(true);
+  }, 120_000);
+
+  it('survives unreadable stored preferences', async () => {
+    const u = await makeUser();
+    await getDb().update(accounts).set({ preferences: '{not json' }).where(eq(accounts.userId, u.userId));
+    const r = await get(u.cookie);
+    expect(r.status).toBe(200);
+    expect(JSON.parse(await r.text()).account.preferences).toEqual({ unreadable: '{not json' });
+  });
+
+  it('refuses a cross-site request before spending the quota, and sends nosniff', async () => {
+    const u = await makeUser();
+    for (let i = 0; i < 4; i++) expect((await get(u.cookie, { 'sec-fetch-site': 'cross-site' })).status).toBe(403);
+    const r = await get(u.cookie, { 'sec-fetch-site': 'same-origin' });
+    expect(r.status).toBe(200);
+    expect(r.headers.get('x-content-type-options')).toBe('nosniff');
   });
 });
