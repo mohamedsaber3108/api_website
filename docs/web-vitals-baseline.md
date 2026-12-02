@@ -1,6 +1,6 @@
 # Web vitals baseline (TE-11)
 
-Lab numbers for LCP, INP and CLS on main `93745a0`, measured 2026-12-02. They are a starting point to compare later changes against, not a target and not field data.
+Lab numbers for LCP, INP and CLS on main `93745a0` (a clean worktree of that commit), measured 2026-12-02. They are a starting point to compare later changes against, not a target and not field data.
 
 ## How it was measured
 
@@ -11,6 +11,9 @@ Lab numbers for LCP, INP and CLS on main `93745a0`, measured 2026-12-02. They ar
 - LCP and CLS from `PerformanceObserver` (`largest-contentful-paint`, `layout-shift` without recent input).
 - INP here is one interaction only: a click on the language button (`EN`), read from `event` entries. It is not a real INP, which needs many interactions.
 - Signed-out pages only. Dashboard and admin need an account and are not in this table.
+- The `/privacy` row came from a second run with the same settings.
+- CLS leaves out shifts within 500 ms of the click, as the browser does.
+- JS sizes below are the built files in `dist/client`, gzip-compressed locally, for the scripts the home page HTML loads.
 
 ## Results
 
@@ -41,10 +44,10 @@ HTML of `/` is 32 KB.
 
 ## What the numbers show
 
-1. Mobile LCP sits near 2.4 s on every page, close to the 2.5 s line. It is set by the JS download, not by the page content.
+1. Mobile LCP sits near 2.4 s on every page, close to the 2.5 s line. This is consistent with the JS download setting it, not the page content; no run isolates that.
 2. The server always renders the home screen. `lib/use-route.ts` starts on `home` and reads the URL only after hydration. So every other page shows its real content only after about 233 KB gzip of JS has loaded and run.
 3. An unknown path returns HTTP 200, shows the home screen, then swaps to "Page not found". That swap is the 0.26 CLS, and search engines see a 200 for a page that does not exist.
-4. `wasl-app-*.js` holds every screen, admin included, in one chunk. Signed-out visitors download admin code.
+4. `wasl-app-*.js` appears to hold every screen, admin included, in one chunk (it contains the admin API paths), so signed-out visitors appear to download admin code.
 5. INP for one click is under 200 ms on desktop and near or above it on slow mobile for the home and models pages.
 
 ## Follow-up rows (queued in the plan, not in this PR)
@@ -54,4 +57,9 @@ HTML of `/` is 32 KB.
 
 ## Re-run
 
-Repeat the steps above on the same machine and compare medians. The measuring script lives outside the repo because `playwright-core` is not a project dependency.
+The measuring script is not in the repo, because `playwright-core` is not a project dependency. To repeat:
+
+1. Build and start the worker as above.
+2. For each page in the table and each of the two settings, open the page 3 times in a fresh browser context with cache off.
+3. Register the three observers before the page loads, wait for network idle, click the `EN` button, wait 600 ms, then read LCP, CLS and the longest event duration.
+4. Take the median of the 3 runs and compare on the same machine.
