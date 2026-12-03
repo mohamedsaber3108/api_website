@@ -16,9 +16,16 @@ import * as userRoute from '../app/api/admin/users/[id]/route';
  * S-01 no login: every admin route method answers 401.
  * S-02 a customer who knows the admin URLs gets 403 from every admin route method; a suspended admin gets 401.
  * S-04 object id tampering: another account's ticket, invoice or key is not readable or changeable.
- * S-06 self-escalation and admin changes: own role refused, admin cannot promote or touch admins; each refusal is audited.
- * Not here: S-03 (one product only), S-08, S-09, S-13 (no CMS, plugins), S-05, S-07, S-10, S-11, S-12, S-14 are covered
- * by admin-roles, audit-export, admin-state and account tests, or have no feature yet.
+ * S-06 self-escalation and admin changes: own role refused, admin cannot promote or touch admins (each audited); support cannot change users.
+ * Not in this file:
+ *   S-03 product admin isolation: api is one product, no product admins.
+ *   S-05 custom role grant and revoke: no custom roles; fixed roles match the server in admin-roles.test.ts.
+ *   S-07 export by read-only user: audit export rules in audit-export.test.ts.
+ *   S-08 landing edit, S-09 slug change, S-13 plugins: no such feature in api.
+ *   S-10 temporary feature grant: no such feature yet.
+ *   S-11 AR/EN, themes, mobile, keyboard: browser checks, not unit tests.
+ *   S-12 failing query shows an error, not zero: admin-state.test.ts.
+ *   S-14 user deletion with invoices: account delete keeps invoices; no contracts in api.
  */
 let h: Awaited<ReturnType<typeof startDb>>;
 // The admin AI kill switch answers 503 before any login check, so turn it on to test the login check behind it.
@@ -51,8 +58,15 @@ const call = (hd: { method: string; path: string; fn: Handler }, cookie?: string
   hd.fn(req(hd.path, { method: hd.method, cookie, body: hd.method === 'GET' ? undefined : {} }), ctx);
 
 describe('S-01 and S-02: admin API is closed to everyone but staff', () => {
-  it('finds the admin routes (sweep is not empty)', async () => {
-    expect((await adminHandlers()).length).toBeGreaterThanOrEqual(25);
+  it('finds exactly the admin routes and methods we expect (a new or removed one must update this list)', async () => {
+    expect((await adminHandlers()).map(h => h.name).sort()).toEqual([
+      'POST /api/admin/ai/tools/[name]', 'GET /api/admin/ai/tools', 'GET /api/admin/audit', 'POST /api/admin/engines/deliver', 'GET /api/admin/engines',
+      'GET /api/admin/incidents', 'POST /api/admin/incidents', 'PATCH /api/admin/incidents', 'GET /api/admin/models', 'PUT /api/admin/models',
+      'GET /api/admin/overview', 'GET /api/admin/payments', 'GET /api/admin/prices', 'PUT /api/admin/prices', 'POST /api/admin/requests/[id]',
+      'GET /api/admin/requests', 'GET /api/admin/settings', 'POST /api/admin/settings', 'GET /api/admin/tickets/[id]', 'POST /api/admin/tickets/[id]',
+      'PATCH /api/admin/tickets/[id]', 'GET /api/admin/tickets', 'GET /api/admin/usage', 'POST /api/admin/users/[id]/credits', 'PATCH /api/admin/users/[id]',
+      'GET /api/admin/users',
+    ].sort());
   });
   it('S-01: every admin route method answers 401 without a session', async () => {
     for (const hd of await adminHandlers()) expect((await call(hd)).status, hd.name).toBe(401);
@@ -76,6 +90,7 @@ describe('S-04: object id tampering', () => {
     expect(read.status).toBe(404);
     expect(await read.text()).not.toContain('B only');
     expect((await ticketRoute.POST(req('/api/support/tickets/t-s04', { method: 'POST', cookie: a.cookie, body: { body: 'hello there' } }), p)).status).toBe(404);
+    expect((await ticketRoute.GET(req('/api/support/tickets/t-s04', { cookie: b.cookie }), p)).status).toBe(200); // the owner can
   });
   it('a customer cannot open another account invoice', async () => {
     const [a, b] = [await makeUser(), await makeUser()];
@@ -83,6 +98,9 @@ describe('S-04: object id tampering', () => {
     const r = await invoiceRoute.GET(req('/api/billing/invoices/inv-s04', { cookie: a.cookie }), { params: Promise.resolve({ id: 'inv-s04' }) });
     expect(r.status).toBe(404);
     expect(await r.text()).not.toContain('W-S04');
+    const own = await invoiceRoute.GET(req('/api/billing/invoices/inv-s04', { cookie: b.cookie }), { params: Promise.resolve({ id: 'inv-s04' }) });
+    expect(own.status).toBe(200); // the owner can
+    expect(await own.text()).toContain('W-S04');
   });
   it('a customer cannot revoke another account key', async () => {
     const [a, b] = [await makeUser(), await makeUser()];
@@ -91,6 +109,8 @@ describe('S-04: object id tampering', () => {
     expect(await r.json()).toEqual({ revoked: false });
     const [k] = await getDb().select({ revokedAt: apiKeys.revokedAt }).from(apiKeys).where(eq(apiKeys.id, 'k-s04'));
     expect(k.revokedAt).toBeNull();
+    const own = await keysRoute.DELETE(req('/api/account/keys', { method: 'DELETE', cookie: b.cookie, body: { id: 'k-s04' } }), { params: Promise.resolve({}) });
+    expect(await own.json()).toEqual({ revoked: true }); // the owner can
   });
 });
 
@@ -128,5 +148,7 @@ describe('S-06: self-escalation and admin changes are blocked and audited', () =
     const sp = await makeUser({ role: 'support' });
     const c = await makeUser();
     expect((await patch(sp.cookie, c.userId, { status: 'suspended', reason: 'nope' })).status).toBe(403);
+    const [row] = await getDb().select({ status: accounts.status }).from(accounts).where(eq(accounts.userId, c.userId));
+    expect(row.status).toBe('active');
   });
 });
