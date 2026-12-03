@@ -33,6 +33,8 @@ export default function Dialog({ title, label, onClose, children, alert = false,
     document.addEventListener('keydown', onKey, true);
     return () => { document.removeEventListener('keydown', onKey, true); before?.focus?.(); };
   }, []);
+  // A backdrop click is a mouse shortcut; Escape closes the dialog for keyboard users (onKey above).
+  // eslint-disable-next-line jsx-a11y/no-static-element-interactions
   return <div className={backdropClass} onMouseDown={closeOnBackdrop ? e => { if (e.target === e.currentTarget) close.current(); } : undefined}><div className={cardClass} role={alert ? 'alertdialog' : 'dialog'} aria-modal="true" aria-labelledby={title ? titleId : undefined} aria-label={title ? undefined : label} aria-describedby={describedBy} ref={box} tabIndex={-1}>
     {title && <h3 id={titleId}>{title}</h3>}{children}</div></div>;
 }

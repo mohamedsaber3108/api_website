@@ -94,6 +94,8 @@ export default function MfaPanel({ tr, onVerified, reason }: { tr: Tr; onVerifie
       <a className="pill-link" dir="ltr" href={setup.otpauthUrl}>{tr('افتح في تطبيق المصادقة', 'Open in authenticator app')}</a>
     </>}
     <label>{status.enrolled ? tr('رمز التحقق (٦ أرقام) أو رمز استرداد', 'Verification code (6 digits) or a recovery code') : tr('الرمز المكوّن من ٦ أرقام', '6-digit code')}
+      {/* The sign-in MFA step has one field and nothing else to do, so it takes focus (only when already enrolled). */}
+      {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
       <input required dir="ltr" inputMode={status.enrolled ? 'text' : 'numeric'} autoComplete="one-time-code" autoFocus={status.enrolled} aria-describedby="mfa-code-hint" minLength={6} maxLength={20} value={code} onChange={e => setCode(e.target.value)} />
     </label>
     <small id="mfa-code-hint" className="muted">{status.enrolled ? tr('اكتب الرمز من التطبيق، أو رمز استرداد واحدًا (حتى ٢٠ حرفًا).', 'Type the code from the app, or one recovery code (up to 20 characters).') : tr('اكتب الرمز الذي يظهر في التطبيق بعد إضافة المفتاح.', 'Type the code the app shows after you add the key.')}</small>
