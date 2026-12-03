@@ -21,11 +21,13 @@ const eslintConfig = defineConfig([
   },
   {
     // A tablist handles arrow keys for the tab buttons inside it (roving focus); the buttons take focus, not the list.
-    files: ["components/catalog-explorer.tsx", "components/dashboard.tsx", "components/discovery.tsx"],
+    // File-scoped only because PRs 67 and 69 own these two files; move to inline comments on the tablist line after they merge (TE-08b).
+    files: ["components/catalog-explorer.tsx", "components/dashboard.tsx"],
     rules: { "jsx-a11y/interactive-supports-focus": "off" },
   },
   {
     // A catalog card click is a mouse shortcut; keyboard users open the model with the title button inside the card.
+    // File-scoped only because PR 67 owns this file; move inline on the article line after it merges (TE-08b).
     files: ["components/catalog-explorer.tsx"],
     rules: { "jsx-a11y/click-events-have-key-events": "off", "jsx-a11y/no-noninteractive-element-interactions": "off" },
   },
