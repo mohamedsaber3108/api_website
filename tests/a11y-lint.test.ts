@@ -32,4 +32,15 @@ describe('accessibility lint (TE-08)', () => {
     expect(await rulesHit(bad, 'components/ui/a11y-probe.tsx')).not.toContain('jsx-a11y/alt-text');
     expect(await rulesHit(bad, 'components/discovery-probe.tsx')).toContain('jsx-a11y/alt-text');
   }, 60_000);
+  it('TE-08b: no a11y rule is switched off or lowered for a whole site file after the a11y block', async () => {
+    const cfg = (await import('../eslint.config.mjs')).default as { files?: string[]; rules?: Record<string, unknown> }[];
+    const at = cfg.findIndex(b => b.rules === a11yRules);
+    expect(at).toBeGreaterThan(-1);
+    const level = (v: unknown) => (Array.isArray(v) ? v[0] : v);
+    // Only later blocks can override the a11y block (the eslint-config-next base before it sets some rules to warn).
+    for (const block of cfg.slice(at + 1)) {
+      const weaker = Object.entries(block.rules ?? {}).some(([k, v]) => k.startsWith('jsx-a11y/') && ['off', 0, 'warn', 1].includes(level(v) as string | number));
+      if (weaker) expect(block.files, JSON.stringify(block.files)).toEqual(['components/ui/**/*.{ts,tsx}', 'hooks/use-mobile.ts']);
+    }
+  });
 });

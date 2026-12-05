@@ -8,7 +8,7 @@ Two checks, measured 2026-12-03 on main `93745a0` plus this PR's lint change.
 - One change from upstream: `no-noninteractive-tabindex` also allows `role="region"`, so a scrolling table can be reached by keyboard.
 - Vendored shadcn files in `components/ui` are left out, like the other strict rules.
 - Allowed on purpose, with the reason next to each:
-  - tablists in catalog, dashboard and discovery handle arrow keys for the tab buttons inside them (inline in discovery; file-scoped in catalog and dashboard until PRs 67 and 69 merge, then inline: TE-08b);
+  - tablists in catalog, dashboard and discovery handle arrow keys for the tab buttons inside them (inline comments on each tablist line);
   - a catalog card click is a mouse shortcut; the title button opens it by keyboard;
   - the dialog backdrop click is a mouse shortcut; Escape closes it;
   - the MFA code field takes focus for an enrolled admin, because the panel shows only when a code is asked for (admin gate or step-up).
