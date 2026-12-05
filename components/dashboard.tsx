@@ -51,6 +51,8 @@ export default function Dashboard({ lang, session, refreshSession, go, tab: tabP
 
   return <section className="section dashboard-app"><aside className="dash-nav">
     <div className="dash-user"><strong>{user.name}</strong><small>{user.email}</small>{user.role !== 'customer' && <span className="role-pill">{user.role}</span>}</div>
+    {/* The tablist handles arrow keys for the tab buttons inside it (roving focus); the buttons take focus, not the list. */}
+    {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus */}
     <div className="dash-tablist" role="tablist" aria-orientation="vertical" aria-label={tr('أقسام لوحة التحكم', 'Dashboard sections')} onKeyDown={onTabListKeyDown}>{TABS.map(t => <button key={t.id} id={`dash-tab-${t.id}`} type="button" role="tab" aria-selected={tab === t.id} aria-controls="dash-panel" tabIndex={tab === t.id ? 0 : -1} className={tab === t.id ? 'dash-selected' : ''} onClick={() => { setTab(t.id); setNotice(''); }}><t.icon size={18} />{tr(t.ar, t.en)}</button>)}</div>
     {(user.role === 'admin' || user.role === 'super_admin' || user.role === 'support') && <button onClick={() => go('admin')}><LockKeyhole size={18} />{tr('لوحة الإدارة', 'Admin console')}</button>}
   </aside><div className="dash-body" id="dash-panel" role="tabpanel" aria-labelledby={`dash-tab-${tab}`}>
