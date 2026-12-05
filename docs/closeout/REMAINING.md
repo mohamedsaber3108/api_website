@@ -77,3 +77,12 @@ After any merge: update each branch with main first, run a fresh CI/test run, th
 | Remaining advisories: vinext, zod (SE-23) | owner decision | P3 | M | Runtime bump approval |
 
 Open question for the owner: what is the public address of the api website, and what did `/api/v1/health` return after the 2026-11-30 deploy?
+
+## Frozen work in flight (owner freeze)
+
+Read from GitHub (read-only) when this section was written. Main is `d255c09` for code. The tables above predate it: PRs 62 to 74 are no longer open.
+
+- PR 77 `api/fix-a11y-inline` (TE-08b, accessibility allowances inline on the exact lines): open, not draft, head `ba08977`, 5 files, CI check green, mergeable, no review decision. The api Lead was reviewing it at the freeze. Left: finish the review, update from main, then merge.
+- PR 79 `api/fix-contrast-rest` (FX-09b, text colours pass AA in both themes): open, not draft, head `444e4bf`, 3 files, CI check green, mergeable, no review decision. The api Lead was reviewing it at the freeze. Left: finish the review (colour contrast in both themes), update from main, then merge.
+- Other open PRs: none. Other unmerged branches with real work: none (only the two branches above are not merged into main).
+- Not started, no branch: the "Not built" rows in the table above.

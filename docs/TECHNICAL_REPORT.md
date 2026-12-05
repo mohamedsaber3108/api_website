@@ -14,7 +14,31 @@ What is live: the website, the catalog, accounts and sessions, API keys, the usa
 
 What is built but not switched on: paid model calls (the gateway), card payments, and the admin AI assistant. In production the health endpoint reports billing and inference as "not configured". They need business decisions first: a payment merchant account, and written permission to resell model access. The code for both is complete and tested against stubs, and each has an off switch.
 
-The work was delivered in 75 merged pull requests (283 commits), 11 database migrations, 65 API route files, and a test suite of 71 test files with over 600 test cases, plus a script-level test for the deploy tools.
+The work was delivered in 76 merged pull requests (285 commits), 11 database migrations, 65 API route files with 80 endpoints, 42 screens, and a test suite of 71 test files with 619 test cases, plus a script-level test for the deploy tools. Two small pull requests (accessibility allowances and text contrast) are open and not yet merged; they are not counted as delivered.
+
+## System Inventory
+
+Every number below was counted from the code on the main branch.
+
+| Measure | Count | How counted |
+|---|---|---|
+| Apps | 1 web application (pages and API in one worker) | One app folder; no separate mobile or desktop app |
+| Screens and pages | 42 | Home page + 10 public pages + 5 account-entry pages + 4 legal pages + 6 dashboard tabs + 14 admin sections + the stub checkout page + the 404 page (the dashboard and admin shells are containers and are not counted) |
+| API endpoints | 80 | Exported GET, POST, PUT, PATCH and DELETE handlers in route files: 37 GET, 31 POST, 4 PUT, 4 PATCH, 4 DELETE |
+| API route files | 65 | Route files under the API folder |
+| Endpoint groups | 8 | Account 16, Admin 26, Auth 17, Billing 5, Catalog 1, Exchange rates 1, Support 4, Public v1 API 10 |
+| Backend modules | 25 server modules + 5 payment files + 7 engine files + 2 admin-AI files | Files under the server, payments, engines and admin-AI library folders |
+| Frontend components | 22 feature components + 62 base UI components | Component folder, top level and UI sub-folder |
+| Data tables | 23 | Table definitions in the schema file |
+| Migrations | 11 | Numbered migration files |
+| Integrations | 3 external services (Stripe, OpenRouter, Resend) + a payment stub + a stored exchange-rate snapshot | Provider code and configuration |
+| Background jobs | 4 | 3 internal engines (usage, permissions, notifications) fed by an outbox, and the outbox delivery step |
+| Scheduled tasks | 4 | Daily database backup (installed by the setup script); daily audit export, daily audit verification and off-box backup (timer files provided; enabling is a deploy step) |
+| Automated CI checks | 5 in 1 job | Lint, type check, tests, build, deploy-script tests |
+| Test files | 72 | 71 test-suite files + 1 deploy-script test |
+| Test cases | 619 | Test and it blocks counted in the 71 suite files |
+| Lines of code | 28,106 | Lines in code, style and script files in the app, components, lib, db, tests and scripts folders |
+| Deploy and ops scripts | 16 files | Files in the deploy folder (scripts and example service and timer units) |
 
 ## Product Overview
 
@@ -86,6 +110,55 @@ Overview, Users, Approvals, Tickets, Models and pricing, Settings (feature flags
 
 ### Legal
 - Four legal pages (terms, privacy, refund, acceptable use) with versions and a frozen archive of older versions. The texts are drafts that still need lawyer review and the company name.
+
+### Screens by area
+
+- **Public (11 pages):** the home page, models, providers, rankings, pricing, playground (live try), docs, use-cases, support, trust, status.
+- **Account entry (5 pages):** login, register, forgot password, reset password, verify email.
+- **Legal (4 pages):** terms, privacy, refund, acceptable use.
+- **Customer dashboard (6 tabs):** overview, keys, usage, billing, support, settings.
+- **Admin console (14 sections):** listed under the admin console above.
+- **Other (2):** the test checkout page of the payment stub, and the 404 page.
+
+### Roles and what each can do
+
+| Role | Can do |
+|---|---|
+| Visitor | Browse the catalog, compare, read docs, trust, legal and status pages, try a model with their own key. |
+| Customer | Everything above, plus keys, usage, limits, billing, support tickets, favourites, data export, account deletion. |
+| Support | Admin console sections Overview, Tickets, Incidents, Engines, Quality (MFA required). |
+| Admin | Adds Users, Approvals, Models and pricing, Settings, Usage, Payments, Roles. |
+| Super admin | Adds Packages and prices and the Audit log. |
+
+### API endpoints by group (80 in total)
+
+| Group | Count | What it covers |
+|---|---|---|
+| Public v1 API | 10 | Chat completions, models, model detail, price estimate, balance, usage, status, health, live try, OpenAPI description |
+| Auth | 17 | Register, verify email, resend, login, logout, session, sessions, forgot and reset password, accept terms, MFA begin, confirm, verify, status and recovery |
+| Account | 16 | Profile, password, keys (list, create, revoke, rotate), limits, saved models, usage and its CSV, playground, data export, account |
+| Billing | 5 | Billing summary, checkout, invoice, webhook, stub pay |
+| Support | 4 | Customer ticket list, create, ticket detail and reply |
+| Admin | 26 | Users, credits, requests (approvals), tickets, models, settings, incidents, overview, payments, prices, usage, audit, engines, AI tools |
+| Catalog and exchange rates | 2 | Catalog snapshot, exchange rates |
+
+### Frontend structure
+
+- **One single-page application** with its own route table (21 named pages), page titles, focus handling and Back/Forward support, rendered on the server for the first paint.
+- **Components.** 22 feature components (catalog explorer, dashboard, admin, auth, MFA, customer center, status center, live try, docs samples, spend limits, legal, dialogs, data table, session timeout, terms banner, and others) on 62 base UI components in a shadcn-style design system with Tailwind CSS design tokens and a motion token file.
+- **State.** React state and a small route-state module; no global state library. Server data is read through one client API helper.
+- **Localization.** Arabic and English with right-to-left layout, mail templates in both languages, five display currencies.
+- **Responsiveness.** Layouts are fluid. A formal pass at phone and wide-screen sizes has not been done; it is on the roadmap.
+
+### Backend modules
+
+Authentication and sessions, MFA, API keys, rate limits, credit ledger and holds, gateway, usage and limits, low-balance notice, bonus credit, catalog and prices, feature flags, approvals, audit chain, security alerts, security headers, redaction, email and mail templates, payments (interface, Stripe, stub, completion), health, and the three engines with their outbox. A small admin AI module holds the 6 read tools.
+
+### Background work, notifications and files
+
+- **Outbox and engines.** Events are written to the database outbox and delivered to three engines (usage, permissions, notifications). A staff-only endpoint can trigger delivery.
+- **Notifications.** Email only: verification, password reset, receipts, support replies, low balance, security alerts and incident notices, in Arabic and English. In-app notices are banners and dialogs (terms banner, session timeout, confirm dialogs). There is no SMS and no push notification.
+- **Files and media.** No file upload exists. Customers and staff download CSV files (usage, catalog) and a JSON data export. Fonts and the logo are served from the app itself.
 
 ## Development Journey
 
@@ -169,7 +242,7 @@ Key design points:
 - **Hosting model.** One Linux virtual machine on a major cloud provider. A reverse proxy faces the internet; the app runs as a service under systemd with memory, CPU and file limits in a hardened unit file.
 - **Containers.** None. The app runs directly under the service manager.
 - **Release.** A release script unpacks a numbered release folder, records the exact commit, restarts the service and checks health. The health endpoint returns the first 12 characters of the deployed commit, so a release can be compared with the expected one.
-- **CI.** A workflow runs install with a frozen lockfile, lint, type check, tests, build and the deploy-script tests on every pull request and on main. In practice, review and test runs were also done locally by reviewers because hosted CI was not always available.
+- **CI.** One workflow with one job (`check`) runs on every pull request and on main: install with a frozen lockfile, lint, type check, tests, build and the deploy-script tests. Permissions are read-only and a newer run cancels an older run on the same branch. In practice, review and test runs were also done locally by reviewers because hosted CI was not always available.
 - **Environments.** Local development (with a development mode that is ignored in production) and production. There is no separate staging environment.
 - **Backups.** A daily database backup kept for 14 days on the same machine; a daily signed audit export and verification (timers supplied); an off-box copy script that is off until a destination is chosen. No restore drill has been recorded.
 - **Rollback.** One command flips back to the previous release. A second script checks that the database changes made since are additive before it does so, and takes a backup first.
@@ -225,7 +298,7 @@ Each external service sits behind a small interface and answers "not configured"
 
 ## Quality & Engineering Practices
 
-- **Tests.** 71 Vitest files with over 600 test cases (counted statically), plus a shell test for the deploy scripts. Tests run against a real in-memory SQLite with all migrations applied; Stripe and the model provider are stubbed. Areas: sign-in, MFA, approvals, audit chain and export, ledger, holds and gateway, billing and webhooks, rate limits, redaction, security headers, admin roles and routes, accessibility CSS and lint, page titles, 404, data export, alerts.
+- **Tests.** 71 Vitest files with 619 test cases (counted statically), plus a shell test for the deploy scripts. Tests run against a real in-memory SQLite with all migrations applied; Stripe and the model provider are stubbed. Areas: sign-in, MFA, approvals, audit chain and export, ledger, holds and gateway, billing and webhooks, rate limits, redaction, security headers, admin roles and routes, accessibility CSS and lint, page titles, 404, data export, alerts.
 - **Automated checks.** Lint, type check, tests, build and deploy-script tests, defined in one CI workflow; an accessibility lint set; a pull-request template.
 - **Review.** Every change is a pull request with an independent reviewer. Changes touching users, admin, money or data go to three independent judges (security, engineering, product). The gate is CI green plus review; main is changed only by merge.
 - **Practices.** Small single-purpose pull requests, one merge at a time after updating the branch from main, tests named after known defects, comments that record known shortcuts, an AI-agent approval gate document, and written deploy and verification steps.
@@ -235,15 +308,16 @@ Each external service sits behind a small interface and answers "not configured"
 
 | Measure | Count |
 |---|---|
-| Merged pull requests | 75 |
-| Commits | 283 |
-| Lines in code, style and script files | 30,032 (of which 8,016 lines are under the tests folder) |
+| Merged pull requests | 76 |
+| Commits | 285 |
+| Lines in code, style and script files | 28,106 |
 | Database migrations | 11 |
 | Tables | 23 |
-| API route files | 65 |
+| API route files / endpoints | 65 / 80 |
+| Screens | 42 |
 | Admin sections | 14 |
 | Test files | 71 (plus one deploy-script test) |
-| Test cases | over 600 |
+| Test cases | 619 |
 | Internal engines | 3 |
 | Admin AI read tools | 6 |
 
@@ -253,14 +327,15 @@ This is a substantial build. It is a complete product, not a prototype: money ha
 
 | Fact | Value |
 |---|---|
-| Merged pull requests | 75 |
-| Commits | 283 |
+| Merged pull requests | 76 |
+| Commits | 285 |
 | Migrations | 11 |
 | Tables | 23 |
-| API route files | 65 |
+| API route files / endpoints | 65 / 80 |
+| Screens | 42 |
 | Admin sections | 14 |
 | Test files | 71 |
-| Test cases | over 600 |
+| Test cases | 619 |
 | Languages | Arabic and English |
 | Display currencies | 5 |
 | Roles | 4 |
@@ -269,7 +344,7 @@ This is a substantial build. It is a complete product, not a prototype: money ha
 
 ## Current Status
 
-**Production: live, with the commercial parts switched off.** The site, catalog, accounts, keys, usage, support, status and admin console run in production on the latest main. Billing and paid inference report "not configured", so customers cannot buy credit or make paid model calls yet. This is deliberate until a payment merchant account and resale permission exist.
+**Production: live, with the commercial parts switched off.** The site, catalog, accounts, keys, usage, support, status and admin console run in production on the latest main. Billing and paid inference report "not configured", so customers cannot buy credit or make paid model calls yet. This is deliberate until a payment merchant account and resale permission exist. Two small pull requests (accessibility allowances and text contrast) are open with green checks and wait for review; new work is frozen by the owner.
 
 ## Roadmap
 
