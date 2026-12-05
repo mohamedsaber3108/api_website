@@ -1,0 +1,2 @@
+/* AI-04 capability badges on catalog cards. Kept out of globals.css. */
+.catalog-tags .cap-tag{color:var(--ink);background:var(--peach)}

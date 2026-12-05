@@ -66,7 +66,10 @@ export async function usageSummary(userId: string | null, days: number, cap = BY
     : [];
   const byDayModelTruncated = dayModelRows.length > cap;
   const byDayModel = byDayModelTruncated ? dayModelRows.slice(0, cap) : dayModelRows;
-  return { days, daily, byModel, byDayModel, byDayModelTruncated, byDayModelLimit: cap, totals };
+  // Our provider cost (and so the margin) is staff-only. Any per-user call (account dashboard, API key usage) never gets it,
+  // whatever the route does; only the platform-wide admin view (userId null) keeps it.
+  const safeTotals = userId === null || !totals ? totals : (({ providerCostMicroUsd: _internal, ...rest }) => rest)(totals);
+  return { days, daily, byModel, byDayModel, byDayModelTruncated, byDayModelLimit: cap, totals: safeTotals };
 }
 
 export function csvEscape(v: unknown): string {
