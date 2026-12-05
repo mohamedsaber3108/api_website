@@ -6,6 +6,8 @@ export type EngineEvents = {
   /** Ids and amounts only (micro-USD). `period` is the UTC month, YYYY-MM. */
   'balance.dropped_low': { userId: string; availableMicroUsd: number; thresholdMicroUsd: number; period: string };
   'incident.opened': { incidentId: string; severity: 'minor' | 'major' | 'critical' };
+  /** SE-16. `ref` is an account id, a short hash or an event id: never an e-mail, IP or secret. */
+  'security.alert': { rule: 'login_failures' | 'privilege_change' | 'mfa_locked' | 'webhook_replay'; at: number; count?: number; ref?: string };
 };
 export type EngineEventName = keyof EngineEvents;
 export type EngineHandler<K extends EngineEventName> = (payload: EngineEvents[K]) => void | Promise<void>;

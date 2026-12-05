@@ -1,6 +1,7 @@
 import { and, eq, or } from 'drizzle-orm';
 import { getDb } from '../../../../db';
 import { payments, paymentWebhookEvents } from '../../../../db/schema';
+import { webhookReplay } from '../../../../lib/server/security-alerts';
 import { audit } from '../../../../lib/server/audit';
 import { fail, handle } from '../../../../lib/server/http';
 import { errText } from '../../../../lib/server/redact';
@@ -40,7 +41,10 @@ export const POST = handle(async request => {
   const inserted = await db.insert(paymentWebhookEvents).values({ id: event.eventId, provider: provider.id, type: event.type, receivedAt: Date.now() }).onConflictDoNothing().returning({ id: paymentWebhookEvents.id });
   if (inserted.length === 0) {
     const [prev] = await db.select().from(paymentWebhookEvents).where(eq(paymentWebhookEvents.id, event.eventId)).limit(1);
-    if (prev?.processedAt) return Response.json({ received: true, duplicate: true });
+    if (prev?.processedAt) {
+      await webhookReplay(event.eventId); // SE-16: never throws
+      return Response.json({ received: true, duplicate: true });
+    }
   }
 
   try {

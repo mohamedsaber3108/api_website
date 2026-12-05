@@ -7,7 +7,7 @@ import * as credits from '../app/api/admin/users/[id]/credits/route';
 import * as userById from '../app/api/admin/users/[id]/route';
 import * as users from '../app/api/admin/users/route';
 import { getDb } from '../db';
-import { accounts, adminRequests, auditLogs, sessions } from '../db/schema';
+import { accounts, adminRequests, auditLogs, engineOutbox, sessions } from '../db/schema';
 import { decideRequest } from '../lib/server/approvals';
 import { getPrincipal } from '../lib/server/auth';
 import { getBalanceMicroUsd } from '../lib/server/ledger';
@@ -195,6 +195,10 @@ describe('super_admin: only a super_admin changes admins', () => {
     expect(now.role).toBe('admin');
     expect((await decide(s2.cookie, requestId)).status).toBe(200); // replay changes nothing
     expect(await audits('admin.request_approved')).toEqual(expect.arrayContaining([expect.objectContaining({ actorId: s2.userId, targetId: t.userId })]));
+    // SE-16: the approved role change raises one privilege_change alert, also after the replayed approve.
+    const alerts = (await getDb().select().from(engineOutbox)).filter(r => r.event === 'security.alert' && JSON.parse(r.payloadJson).ref === t.userId && JSON.parse(r.payloadJson).rule === 'privilege_change');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].id).toBe('security.alert:request:' + requestId);
   });
 
   it('a plain admin cannot approve a role request; a super_admin can promote to super_admin', async () => {

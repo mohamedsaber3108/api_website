@@ -56,14 +56,33 @@ async function onIncident(p: EngineEvents['incident.opened']): Promise<void> {
   if (failed) throw new Error('mail_failed');
 }
 
+/**
+ * SE-16: security alerts go to every active admin and super admin with a verified e-mail. No opt-out (security).
+ * The payload carries a rule, a count and a reference (account id, short hash or event id), never an e-mail or IP.
+ */
+async function onSecurityAlert(p: EngineEvents['security.alert']): Promise<void> {
+  const staff = await getDb()
+    .select({ email: accounts.email, preferences: accounts.preferences })
+    .from(accounts)
+    .where(and(inArray(accounts.role, ['admin', 'super_admin']), eq(accounts.status, 'active'), isNotNull(accounts.emailVerifiedAt)))
+    .limit(100);
+  let failed = 0;
+  for (const s of staff) {
+    const m = renderNotice('security_alert', mailLang(s.preferences), { link: `${base()}/admin/audit`, rule: p.rule, count: p.count, ref: p.ref });
+    if (!(await send({ to: s.email, ...m }))) failed++;
+  }
+  if (failed) throw new Error('mail_failed');
+}
+
 /** API-ENG-02. Subscribes to balance.dropped_low and incident.opened. Runs from the outbox (lib/engines/outbox.ts), not from memory. */
 export const notificationsEngine: Engine = {
   name: 'notifications',
-  description: 'Bilingual mail for low balance and opened incidents, delivered from the engine_outbox table. Respects opt-out.',
+  description: 'Bilingual mail for low balance, opened incidents and security alerts, delivered from the engine_outbox table. Respects opt-out.',
   version: '1.0.0',
   enabled: true,
   setup() {
     subscribe('notifications', 'balance.dropped_low', onLowBalance);
     subscribe('notifications', 'incident.opened', onIncident);
+    subscribe('notifications', 'security.alert', onSecurityAlert);
   },
 };
