@@ -32,3 +32,15 @@ export function normalizeModel(raw: unknown): CatalogModel {
     created: Number(m.created) || null, free: prompt === 0 && completion === 0,
   };
 }
+
+/** AI-04: what a model can do, read only from the catalog's own fields (supported_parameters, input modalities). No guess. */
+export type Capability = 'tools' | 'json' | 'reasoning' | 'vision';
+export function capabilities(m: Pick<CatalogModel, 'parameters' | 'inputModalities'>): Capability[] {
+  const p = new Set(m.parameters);
+  const out: Capability[] = [];
+  if (p.has('tools')) out.push('tools');
+  if (p.has('structured_outputs') || p.has('response_format')) out.push('json');
+  if (p.has('reasoning') || p.has('include_reasoning')) out.push('reasoning');
+  if (m.inputModalities.includes('image')) out.push('vision');
+  return out;
+}
