@@ -45,9 +45,10 @@ describe('contrast (WCAG AA 4.5:1 for normal text)', () => {
   it('FX-09b: the axe failures from the baseline are gone from the stylesheet', () => {
     // Text rules only: icons (svg) need 3:1, which these colours meet.
     const textRules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => !/svg\s*$/.test(m[1].split(',').pop()!.trim()));
-    for (const hex of ['#abb1aa', '#888d89', '#9ea59e', '#15957f', '#a36e1b', '#149983'])
+    for (const hex of ['#abb1aa', '#888d89', '#9ea59e', '#15957f', '#a36e1b', '#149983', '#bb5a56'])
       expect(textRules.filter((m) => m[2].includes(hex)).map((m) => m[1].trim()), hex).toEqual([]);
     expect(css).not.toMatch(/\.catalog-category small\{[^}]*opacity/);
+    expect(css).not.toMatch(/\.chat-live\{[^}]*color:var\(--green\)/);
   });
   it('no 10px grey text colour left hard-coded, except the one on the dark feature card', () => {
     const hits = [...css.matchAll(/([^{}]+)\{[^{}]*color:#(?:a0a59f|9aa49c)[^{}]*\}/g)].map((m) => m[1].trim());
