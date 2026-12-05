@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Date | 2026-12-05 |
-| origin/main | `93745a08820c90271365c32d5f496ae4a90f8b47` (merge of PR 61) |
+| origin/main | `2377bb9ccb3c917adf376cb9a63c3a5a0746b9ac` (merge of PR 75, docs only: these closeout files). Last code merge: `93745a08820c90271365c32d5f496ae4a90f8b47` (PR 61) |
 | Live sha | `93745a08820c90271365c32d5f496ae4a90f8b47` |
 | Evidence for live | The owner's report only (`.usam-ops/plan/DEPLOY_BATCH.md:7`: release.sh run 2026-11-30, REVISION right, service active, `/` 200). No server was read. No public check was run. |
 | Public host and health URL | NOT KNOWN. `api.usamif.com` is the Career API and answered 502, so it is the wrong host. Health path is `/api/v1/health`. |
@@ -73,7 +73,7 @@ All 13 are non-draft, pushed, heads match `JUDGES_QUEUE.md`. No judge verdicts r
 | NEW Admin scenario tests | ✅ | ✅ | ❌ | ❌ | ❌ | PR 73 `5959b9a` |
 | NEW a11y lint and axe baseline | ✅ | ✅ | ❌ | ❌ | ❌ | PR 74 `9a5c26d` |
 
-## C. Requested, not built (16 rows)
+## C. Requested, not built (18 rows)
 
 | Feature | Requested | Built | Merged to main | Deployed | Verified live | Notes |
 |---|---|---|---|---|---|---|
@@ -92,9 +92,11 @@ All 13 are non-draft, pushed, heads match `JUDGES_QUEUE.md`. No judge verdicts r
 | Team accounts | ✅ | ❌ | ❌ | ❌ | ❌ | NF-15 |
 | Browser journeys (e2e) | ✅ | ❌ | ❌ | ❌ | ❌ | TE-09. Blocked: browser tool refused 127.0.0.1 (TE-13) |
 | Finance Viewer and Growth Analyst roles | ✅ | ❌ | ❌ | ❌ | ❌ | AD-07, read-only catalogue done (PR 56) |
-| Payments: webhook events, exceptions, refunds | ✅ | ❌ | ❌ | ❌ | ❌ | AD-10 rest, read-only list done (PR 58) |
+| Payments: webhook events, exceptions, refunds | ✅ | ❌ | ❌ | ❌ | ❌ | AD-10 rest, read-only list done (PR 58). No admin refund screen (O19-10b) |
+| Admin price edit form | ✅ | ❌ | ❌ | ❌ | ❌ | O19-10e, O19-11e. API exists (PR 36), tab is read-only (PR 55) |
+| Admin latency and error-rate view | ✅ | ❌ | ❌ | ❌ | ❌ | O19-11h. Quality tab has no chart (PR 54) |
 
-## D. Waiting on the owner (10 rows)
+## D. Waiting on the owner (11 rows)
 
 | Feature | Requested | Built | Merged to main | Deployed | Verified live | Notes |
 |---|---|---|---|---|---|---|
@@ -108,15 +110,16 @@ All 13 are non-draft, pushed, heads match `JUDGES_QUEUE.md`. No judge verdicts r
 | Turn on admin AI | ✅ | ✅ | ✅ | ✅ | ❓ | Code live but flag off. Owner decides when |
 | Coupons, win-back, VAT invoices | ✅ | ❌ | ❌ | ❌ | ❓ | NF-09, NF-10, NF-17. Money and legal |
 | Organisation payments, points, shared bundles | ✅ | ❌ | ❌ | ❌ | ❓ | O19-10c, 10d, 10f. Needs decision |
+| Failover model provider | ✅ | ❌ | ❌ | ❌ | ❓ | O19-13h. Owner names the provider. Inference stays off |
 
 ## Row counts
 
 | Mark | Rows |
 |---|---|
 | ✅ deployed and verified live | 0 |
-| ❌ (not built, or built and not merged) | 29 (sections B and C) |
-| ❓ (merged and deployed but not verified live, or owner decision) | 44 (sections A and D) |
-| Total | 73 |
+| ❌ (not built, or built and not merged) | 31 (sections B and C) |
+| ❓ (merged and deployed but not verified live, or owner decision) | 45 (sections A and D) |
+| Total | 76 |
 
 Rejected on purpose (not counted, reasons in `REQUIREMENTS_MATRIX*.md`): 36 rows, such as Keycloak, LangChain, Lottie, subscriptions, saved cards.
 
@@ -140,4 +143,24 @@ All 13 remote branches not merged into origin/main. Source: `git branch -r --no-
 | `origin/api/test-admin-scenarios` | 73 | `5959b9a` | 2026-12-03 | PR 73 review r1: exact route list, owner controls | complete (tests) |
 | `origin/api/test-a11y-lint` | 74 | `9a5c26d` | 2026-12-03 | PR 74 review r1: test against recommended set | complete (tests) |
 
-Not read: GitHub open/closed state of PRs 62 to 74 (no network). Sibling worktrees `/home/ec2-user/projects/api_website-*` were checked by the 2026-12-04 audit: each head is a branch above or already in main. Uncommitted files inside them were not checked.
+Not read (GitHub open/closed state of PRs 62 to 74, no network). Sibling worktrees `/home/ec2-user/projects/api_website-*` were checked by the 2026-12-04 audit: each head is a branch above or already in main. Uncommitted files inside them were not checked.
+
+## Pass 2 (2026-12-05): 89 rows checked, 5 fixed
+
+Checked from scratch by a second reader: 73 feature rows (as pass 1 counted them), 13 branch rows, and 3 command spot-checks against `DEPLOY_NOW_93745a0.md`.
+
+Found correct:
+- `git branch -r --no-merged origin/main` lists exactly the 13 branches. Every last commit sha and date matches.
+- All 60 cited merge shas (PRs 1 to 61 except 38) exist on the first-parent line of origin/main with the PR number named in the row (read from `git log --first-parent`). Since live `93745a0` is on that line, each one is an ancestor of the live sha. PR 38 is not in main (closed, replaced by 39), as stated.
+- Deployed marks rest on the owner's report only (`DEPLOY_BATCH.md:7`: release.sh run, REVISION right, service active, `/` 200). They are kept as ✅ with that source named in the header. If chat-3 wants a strict reading (live not read from the server), change the Deployed column in section A to ❓.
+- Verified live is ❓ everywhere. No row cites a check by chat-3 or the owner that reads a feature.
+- VERIFY_COMMANDS paths match `DEPLOY_NOW_93745a0.md` for: `/opt/wasl/current/REVISION`, backup `/etc/cron.daily/wasl-backup`, health `http://127.0.0.1:8787/api/v1/health`, `release.sh` and `--rollback`.
+
+Fixes:
+1. Header: origin/main is now `2377bb9` (PR 75, docs only), not `93745a0`. Last code merge stays `93745a0`.
+2. VERIFY_COMMANDS step 1 expected `93745a0` for `rev-parse origin/main`. It now says `2377bb9`, with a diff check that only `docs/closeout/` changed.
+3. VERIFY_COMMANDS step 2 and 5 wording: live is compared with the last code merge, not with main.
+4. Missing rows added from `REQUIREMENTS_MATRIX.md`: admin price edit form (O19-10e, O19-11e) and admin latency and error-rate view (O19-11h) in section C; failover model provider (O19-13h) in section D. The same three were added to REMAINING. Totals are now 76 rows (31 ❌, 45 ❓).
+5. REMAINING intro: main sha and live sha stated separately.
+
+Not checked: GitHub PR state, any live server, tests, and `PRS.md` in the sibling worktrees (the matrix was used instead).

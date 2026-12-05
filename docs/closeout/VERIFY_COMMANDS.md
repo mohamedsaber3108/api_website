@@ -10,7 +10,7 @@ git -C api_check fetch --all --prune
 git -C api_check rev-parse origin/main
 ```
 
-You should see: `93745a08820c90271365c32d5f496ae4a90f8b47`.
+You should see: `2377bb9ccb3c917adf376cb9a63c3a5a0746b9ac` (PR 75, docs only). The last code merge is `93745a08820c90271365c32d5f496ae4a90f8b47`. Check with `git -C api_check diff --stat 93745a0 origin/main`: only `docs/closeout/` files.
 
 ```bash
 git -C api_check branch -r --no-merged origin/main
@@ -26,7 +26,7 @@ If the count changed, someone merged or pushed after 2026-12-05. Compare with `d
 ssh <user>@<host> "cat /opt/wasl/current/REVISION"
 ```
 
-You should see: `93745a08820c90271365c32d5f496ae4a90f8b47` (equals main).
+You should see: `93745a08820c90271365c32d5f496ae4a90f8b47` (the last code merge; main is one docs-only commit ahead).
 
 ```bash
 ssh <user>@<host> "sudo systemctl is-active wasl"
@@ -40,7 +40,7 @@ ssh <user>@<host> "curl -fsS http://127.0.0.1:8787/api/v1/health"
 
 You should see: `"status":"ok"`, `"database":"available"`, `"version":"93745a08820c"`. Inference, billing and email show `not_configured` by design.
 
-Compare with main: if REVISION differs from the main sha in step 1, live is behind or ahead. Send both to chat-3.
+Compare with the last code merge `93745a0`: if REVISION differs, live is behind or ahead. Send both to chat-3.
 
 ## 3. Public checks (replace `<host>` and the scheme)
 
@@ -94,7 +94,7 @@ You should see: no errors. `pnpm test` runs `vitest run` (about 600 tests per th
 
 ## 5. Redeploy (live to main)
 
-Live equals main (`93745a0`), so there is nothing to redeploy today. The newest sheet is `/home/ec2-user/projects/usam-ops-status/outputs/api/DEPLOY_NOW_93745a0.md`. It covers `bfb2530` to `93745a0`, which the owner reports as done. It does not cover PRs 62 to 74. If any of them merge, a new sheet is needed. The sheet's "Live now" line is stale: live is `93745a0` and `bfb2530` is only the undo target.
+Live equals the last code on main (`93745a0`; main's newest commit `2377bb9` is docs only), so there is nothing to redeploy today. The newest sheet is `/home/ec2-user/projects/usam-ops-status/outputs/api/DEPLOY_NOW_93745a0.md`. It covers `bfb2530` to `93745a0`, which the owner reports as done. It does not cover PRs 62 to 74. If any of them merge, a new sheet is needed. The sheet's "Live now" line is stale: live is `93745a0` and `bfb2530` is only the undo target.
 
 If you must re-run the same release, the steps are:
 
