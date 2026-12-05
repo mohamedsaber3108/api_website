@@ -47,6 +47,13 @@ Main colours that fail (AA needs 4.5:1 for small text):
 | `#a36e1b` amber | white | 4.37 | status "pending" |
 | `#5bb8a8` teal | white | 2.36 | playground link |
 
-## Follow-up (queued, not in this PR)
+## After FX-09b (2026-12-05)
 
-- FX-09b: fix these colours in `app/globals.css` after PR 66 (FX-09, orange) merges, because both edit that file. Then re-run axe, including the dark theme.
+Same run, now with the dark theme reached (theme set in local storage before load) and the enforced CSP bypassed only in the test browser so axe can be injected.
+
+| run | views | views with no failure | failing nodes |
+|---|---|---|---|
+| before FX-09b, main `d255c09` | 40 (10 pages x AR/EN x light/dark) | 11 | 224 |
+| after FX-09b | 40 | 40 | 0 |
+
+New text tokens in `app/globals.css`: `--green-ink`, `--green-bg`, `--ok-ink`, `--warn-ink`, one value per theme. `--green` stays for icons and lines. Light greys now use `--muted`; the logo superscript uses `--orange` (and a lighter orange on the dark footer). `tests/css-a11y.test.ts` checks the new pairs and that the old failing colours are gone from text rules.
