@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CSP_HEADER_NAME, CSP_VALUE, HSTS_VALUE, securityHeaders, withSecurityHeaders } from '../lib/server/security-headers';
+import { CSP_HEADER_NAME, CSP_VALUE, HSTS_VALUE, cspValue, newNonce, nonceRequest, securityHeaders, withSecurityHeaders } from '../lib/server/security-headers';
 
 const root = join(__dirname, '..');
 const css = readFileSync(join(root, 'app/globals.css'), 'utf8');
@@ -39,6 +39,37 @@ describe('security headers', () => {
     expect(csp).not.toContain('unsafe-eval');
     expect(csp).not.toMatch(/https?:/);
   });
+  it('SE-14: enforces the CSP and allows no inline script without a nonce', () => {
+    expect(CSP_HEADER_NAME).toBe('Content-Security-Policy');
+    expect(securityHeaders(http)['Content-Security-Policy-Report-Only']).toBeUndefined();
+    const script = CSP_VALUE.split('; ').find(d => d.startsWith('script-src'));
+    expect(script).toBe("script-src 'self'");
+    expect(CSP_VALUE).not.toMatch(/script-src[^;]*unsafe-inline/);
+  });
+  it('SE-14: a nonce goes into script-src only, and each nonce is fresh', () => {
+    const n = newNonce();
+    expect(n).toMatch(/^[A-Za-z0-9+/]{22}==$/);
+    expect(newNonce()).not.toBe(n);
+    const csp = securityHeaders(http, n)[CSP_HEADER_NAME];
+    expect(csp).toContain(`script-src 'self' 'nonce-${n}'`);
+    expect(csp.match(/nonce-/g)).toHaveLength(1);
+    expect(csp).toBe(cspValue(n));
+  });
+  it('SE-14: nonceRequest hands the nonce to the framework on GET and replaces a client CSP header', async () => {
+    const n = newNonce();
+    const sent = new Request('http://example.test/', { headers: { 'content-security-policy': "script-src 'nonce-attacker'", 'content-security-policy-report-only': 'x', cookie: 'a=1' } });
+    const out = nonceRequest(sent, n);
+    expect(out.headers.get('content-security-policy')).toBe(cspValue(n));
+    expect(out.headers.get('content-security-policy-report-only')).toBeNull();
+    expect(out.headers.get('cookie')).toBe('a=1');
+    expect(out.url).toBe(sent.url);
+    const post = new Request('http://example.test/api/x', { method: 'POST', body: 'b' });
+    expect(nonceRequest(post, n)).toBe(post);
+    const forged = nonceRequest(new Request('http://example.test/api/x', { method: 'POST', body: 'b', headers: { 'content-security-policy': "script-src 'nonce-attacker'", 'content-type': 'text/plain' } }), n);
+    expect(forged.headers.get('content-security-policy')).toBeNull();
+    expect(forged.headers.get('content-type')).toBe('text/plain');
+    expect(await forged.text()).toBe('b');
+  });
   it('keeps nosniff and referrer policy', () => {
     const h = securityHeaders(http);
     expect(h['X-Content-Type-Options']).toBe('nosniff');
@@ -58,7 +89,9 @@ describe('security headers', () => {
     expect(plain.headers.get(CSP_HEADER_NAME)).toBe(CSP_VALUE);
     const own = withSecurityHeaders(http, new Response('x', { headers: { 'Content-Security-Policy': "default-src 'none'" } }));
     expect(own.headers.get('Content-Security-Policy')).toBe("default-src 'none'");
-    expect(own.headers.get(CSP_HEADER_NAME)).toBeNull();
+    expect(own.headers.get('Content-Security-Policy-Report-Only')).toBeNull();
+    const n = newNonce();
+    expect(withSecurityHeaders(http, new Response('x'), n).headers.get(CSP_HEADER_NAME)).toBe(cspValue(n));
   });
 });
 
