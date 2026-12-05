@@ -1,5 +1,6 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
+import { RouteInitialContext } from './route-initial';
 import { buildUrl, decideNav, parseLocation, screenFor, type Screen } from './route-state';
 
 const here = () => location.pathname + location.search;
@@ -10,7 +11,8 @@ const here = () => location.pathname + location.search;
  * navigate: page, tab, section, model detail. close: a full-screen dialog (back when we opened it, else replace).
  */
 export function useRoute() {
-  const [screen, setScreen] = useState<Screen>(() => screenFor('home'));
+  const initial = useContext(RouteInitialContext);
+  const [screen, setScreen] = useState<Screen>(() => initial ?? screenFor('home'));
   useEffect(() => {
     const sync = () => setScreen(parseLocation(location));
     sync();
